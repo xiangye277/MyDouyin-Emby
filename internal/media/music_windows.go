@@ -87,7 +87,7 @@ func openAudioDecoder(source string) (*AudioDecoder, error) {
 	}
 	mfRelease(&amt)
 	f := &File{source: source, hasAudio: true, Duration: presentationDuration(reader)}
-	if err := configureAudioReader(reader); err != nil {
+	if err := configureAudioReader(reader, mfFirstAudioStream); err != nil {
 		mfRelease(&reader)
 		return nil, err
 	}

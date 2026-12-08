@@ -127,6 +127,17 @@ type mkvPlan struct {
 	initMP4        []byte
 	segments       []mkvSegment
 
+	// subs reads one of the film's subtitle tracks out of the clusters
+	// fetched for the picture, for a server that hands none out.
+	subs *mkvSubtitles
+
+	// rate accumulates the fragments served against the seconds of film they
+	// carry, which is the stream's bitrate exactly: a remux keeps every byte
+	// of the picture and the sound.
+	rateMu    sync.Mutex
+	rateBytes int64
+	rateSecs  float64
+
 	cacheMu sync.Mutex
 	cache   []mkvFragment // least recently used first
 	pending map[int]*mkvRemux
@@ -185,6 +196,9 @@ type mkvSegment struct {
 	duration float64
 }
 
+// mkvTrackTypeSubtitle is a TrackEntry's type for a subtitle track.
+const mkvTrackTypeSubtitle uint64 = 0x11
+
 type mkvVideoSample struct {
 	pts90k int64
 	dts90k int64
@@ -205,7 +219,7 @@ func isMKVHeader(head []byte) bool {
 // newMKVPlan parses the EBML/Matroska structure from head (fetching Tracks or
 // Cues via HTTP Range when they lie beyond head), builds init.mp4, and plans
 // Cluster-aligned VOD HLS segments.
-func newMKVPlan(ctx, life context.Context, client *http.Client, source string, hdrs map[string]string, head []byte, total int64) (*mkvPlan, error) {
+func newMKVPlan(ctx, life context.Context, client *http.Client, source string, hdrs map[string]string, head []byte, total int64, subtitlePick int) (*mkvPlan, error) {
 	if !isMKVHeader(head) {
 		return nil, errors.New("media: not an EBML/MKV stream")
 	}
@@ -438,6 +452,7 @@ func newMKVPlan(ctx, life context.Context, client *http.Client, source string, h
 		durationSec:    durationSec,
 		video:          videoTrack,
 		audio:          audioTrack,
+		subs:           newMKVSubtitles(tracks, subtitlePick),
 		initMP4:        initMP4,
 		segments:       segments,
 	}, nil
@@ -532,6 +547,7 @@ func (p *mkvPlan) serve(ctx context.Context, w http.ResponseWriter, r *http.Requ
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
 		}
+		p.noteServed(len(frag), p.segments[idx].duration)
 		serveBytesWithRange(w, r, "video/iso.segment", frag)
 		return
 	default:
@@ -570,6 +586,31 @@ func (p *mkvPlan) remuxSegment(ctx context.Context, idx int) ([]byte, error) {
 		return nil, ctx.Err()
 	}
 	}
+
+// Bitrate is the average bitrate of the film's own samples in the fragments
+// served so far, 0 until enough of it has been played to mean anything.
+func (p *mkvPlan) Bitrate() int {
+	if p == nil {
+		return 0
+	}
+	p.rateMu.Lock()
+	defer p.rateMu.Unlock()
+	if p.rateSecs < 10 {
+		return 0
+	}
+	return int(float64(p.rateBytes) * 8 / p.rateSecs)
+}
+
+// noteServed counts a fragment against the film seconds it holds.
+func (p *mkvPlan) noteServed(bytes int, seconds float64) {
+	if bytes <= 0 || seconds <= 0 {
+		return
+	}
+	p.rateMu.Lock()
+	p.rateBytes += int64(bytes)
+	p.rateSecs += seconds
+	p.rateMu.Unlock()
+}
 
 func (p *mkvPlan) runRemux(idx int, job *mkvRemux) {
 	seg := p.segments[idx]
@@ -1455,6 +1496,9 @@ func (p *mkvPlan) remuxClustersToFMP4(data []byte, seqNum uint32) ([]byte, error
 	walkMKVBlocks(data, func(blk []byte, clusterTime uint64, isSimple, groupKey bool) {
 		p.parseMKVBlock(blk, clusterTime, isSimple, groupKey, &videoSamps, &audioSamps)
 	})
+	if p.subs != nil {
+		p.subs.read(data, p.timestampScale)
+	}
 
 	if len(videoSamps) == 0 {
 		return nil, errors.New("media: MKV segment has no video samples")

@@ -39,7 +39,7 @@ func decodeSubtitlePCM(ctx context.Context, source string, at time.Duration, emi
 		return errSubtitleUnreachable
 	}
 	defer mfRelease(&reader)
-	if err := configureAudioReader(reader); err != nil {
+	if err := configureAudioReader(reader, mfFirstAudioStream); err != nil {
 		return errSubtitleCodec
 	}
 	if at > 0 {

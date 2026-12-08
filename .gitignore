@@ -5,3 +5,11 @@ build.noindex/
 .wrangler/
 .DS_Store
 /douyin
+
+# MyEmby's own state: matches and downloads live beside the settings, not here
+internal/app/emby-matches.json
+internal/app/emby-downloads/
+*/.i18n-missing.txt
+.i18n-missing.txt
+# build outputs of the probes
+cmd/*/*.exe

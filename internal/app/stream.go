@@ -66,17 +66,39 @@ const livePictureTimeout = 5 * time.Second
 
 var errLivePictureStalled = errors.New("media: live picture stopped advancing for 5 s")
 
+// errNoFirstPicture is why a stream that opened and never painted is given
+// up on, which the stage then offers to retry.
+var errNoFirstPicture = errors.New("media: the film opened without a picture")
+
 func newStreamPlayer(live *media.Live, loop bool) (*streamPlayer, error) {
 	if vp := live.Player(); vp != nil {
 		live.SetLoop(loop) // through live, which a cancel may be closing
 		return &streamPlayer{live: live, engine: vp, loop: loop}, nil
 	}
+	// A decoder may answer with a frame that has no picture yet — an engine
+	// still loading, or one whose first frame is on its way. Building the
+	// player around no picture is what a nil bitmap is made of, so this waits
+	// for one, and says so when none comes.
 	f, err := live.Next()
 	if err != nil {
 		return nil, err
 	}
+	deadline := time.Now().Add(firstPictureFor)
+	for f.Image == nil {
+		if time.Now().After(deadline) {
+			return nil, errNoFirstPicture
+		}
+		time.Sleep(2 * time.Millisecond)
+		if f, err = live.Next(); err != nil {
+			return nil, err
+		}
+	}
 	return &streamPlayer{live: live, bitmap: ui.NewBitmap(f.Image), loop: loop, width: f.Image.Bounds().Dx(), height: f.Image.Bounds().Dy()}, nil
 }
+
+// firstPictureFor is how long a stream may open without a picture before the
+// player gives up on it, which the stage then offers to retry.
+const firstPictureFor = 30 * time.Second
 
 // newNativePlayer is for media.OpenNative: AVPlayerLayer draws the first
 // picture itself, so only wait until the item can play.

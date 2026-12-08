@@ -131,3 +131,18 @@ var fanqieLogo = func() *ui.Bitmap {
 	}
 	return b
 }()
+
+// emby_logo.png is the MyEmby rounded-square badge at 128 pixels: a teal
+// tile with a play mark, generated once and embedded like the others.
+//
+//go:embed emby_logo.png
+var embyLogoPNG []byte
+
+// embyLogo is the MyEmby mode icon, shown in the brand switcher and menu.
+var embyLogo = func() *ui.Bitmap {
+	b, err := ui.DecodeBitmap(embyLogoPNG)
+	if err != nil {
+		panic(err)
+	}
+	return b
+}()

@@ -67,8 +67,14 @@ func TestDanmakuHoverLetGoFliesAcross(t *testing.T) {
 	t.Parallel()
 	a := &app{}
 	list := []dy.Danmaku{{At: 0, Text: "第一条弹幕"}, {At: 2 * time.Second, Text: "第二条弹幕"}}
-	fly := hoverFly(a, &dmField{}, &list)
+	f := &dmField{}
+	fly := hoverFly(a, f, &list)
 	at := fly(3*time.Second, dmPointer{})
+	// Comments spread over the lanes the area gives (dmSpread), so putting the
+	// second on the held one's lane is said here, as a crowded picture places
+	// it when the lanes above are taken.
+	f.lane[list[1]] = f.lane[list[0]]
+	at = fly(3*time.Second, dmPointer{})
 	if at["第一条弹幕"].y != at["第二条弹幕"].y {
 		t.Fatalf("not one lane: %v", at)
 	}

@@ -132,6 +132,25 @@ func notShown(n ast.Node, lit ast.Expr) bool {
 	return false
 }
 
+// inTranslationTable reports whether the literal sits in a var of a name that
+// ends in Zh: those hold the Chinese of words that arrive in English (a
+// country, a language, a studio, a keyword), which is data for one language
+// rather than a sentence the window shows in both.
+func inTranslationTable(stack []ast.Node) bool {
+	for i := len(stack) - 1; i >= 0; i-- {
+		vs, ok := stack[i].(*ast.ValueSpec)
+		if !ok {
+			continue
+		}
+		for _, n := range vs.Names {
+			if strings.HasSuffix(n.Name, "Zh") || strings.HasSuffix(n.Name, "zh") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // shownStrings collects the Chinese strings of the package's code.
 func shownStrings(t *testing.T) []shownString {
 	fset, files := appSources(t)
@@ -210,7 +229,7 @@ func shownStrings(t *testing.T) []shownString {
 					}
 				}
 			case *ast.BasicLit:
-				if taken[x] || parent != nil && notShown(parent, x) {
+				if taken[x] || parent != nil && notShown(parent, x) || inTranslationTable(stack) {
 					break
 				}
 				if s, ok := hanLit(x); ok {

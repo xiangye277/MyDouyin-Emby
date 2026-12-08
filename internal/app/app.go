@@ -26,11 +26,14 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"douyin/internal/bili"
+	"douyin/internal/danmu"
 	"douyin/internal/dy"
+	"douyin/internal/emby"
 	"douyin/internal/fq"
 	"douyin/internal/hg"
 	"douyin/internal/hub"
 	"douyin/internal/media"
+	"douyin/internal/rex"
 	"douyin/internal/rr"
 	"douyin/internal/tiktok"
 	"douyin/internal/tvbox"
@@ -377,30 +380,41 @@ type app struct {
 
 	mentionSeq int // invalidates a pending mention lookup on another click or navigation
 
-	speeds         [modeCount]float64 // each mode's own speed (#217); 0 plays at 1x
-	speedStep      float64            // 调速步进, one of speedSteps; 0 for the default
-	keys           keyBindings        // every action's keys (shortcuts.go); zero for the defaults
-	keyOverrides   map[string]string
-	keyRec         *keyRecording // 快捷键 waiting for a key, nil otherwise
-	speedBits      atomic.Uint64 // speed for the decoders
-	speedDue       time.Time     // when the speed the keys set reaches the players; zero once it has
-	fwd            forward       // → held down (shortcuts.go)
-	autoNext       bool          // 连播: the next video once one ends, rather than again
-	reverseNext    bool          // 倒序连播: in an author's works or a 合集, 连播 goes up the list (#229)
-	followLatest   bool          // 关注 sorted 最新: the newest videos first, not Douyin's order (#227)
-	blurAction     string        // 切走窗口时, one of blurActions (#220)
-	blurResume     func()        // plays on what leaving the app paused, as it comes back
-	blurPip        bool          // 小窗 opened as the app was left, closed as it comes back
-	skipLive       bool          // 跳过直播: skip live rooms in mixed feeds (not 直播 tab)
-	skipAds        bool          // 跳过广告带货: skip Douyin's ads in 推荐 (#183)
-	loudnessNorm   bool          // 音量均衡: level every stream's loudness
-	comp           companionSvc  // 客厅伴侣服务 (companion.go)
-	dmOff          bool          // bullet comments hidden
-	dmStyle        danmakuStyle  // bullet-comment speed, font size, stroke, opacity
-	dmMergeOff     bool          // repeats each shown, rather than folded into one as 来了×12
-	dmBlock        []string      // words whose bullet comments are not shown, kept on this computer
-	dmBlockText    string        // the blocked word being written in the settings
-	dmBlockBox     ui.Handle
+	speeds       [modeCount]float64 // each mode's own speed (#217); 0 plays at 1x
+	speedStep    float64            // 调速步进, one of speedSteps; 0 for the default
+	keys         keyBindings        // every action's keys (shortcuts.go); zero for the defaults
+	keyOverrides map[string]string
+	keyRec       *keyRecording // 快捷键 waiting for a key, nil otherwise
+	speedBits    atomic.Uint64 // speed for the decoders
+	speedDue     time.Time     // when the speed the keys set reaches the players; zero once it has
+	fwd          forward       // → held down (shortcuts.go)
+	autoNext     bool          // 连播: the next video once one ends, rather than again
+	reverseNext  bool          // 倒序连播: in an author's works or a 合集, 连播 goes up the list (#229)
+	followLatest bool          // 关注 sorted 最新: the newest videos first, not Douyin's order (#227)
+	blurAction   string        // 切走窗口时, one of blurActions (#220)
+	blurResume   func()        // plays on what leaving the app paused, as it comes back
+	blurPip      bool          // 小窗 opened as the app was left, closed as it comes back
+	skipLive     bool          // 跳过直播: skip live rooms in mixed feeds (not 直播 tab)
+	skipAds      bool          // 跳过广告带货: skip Douyin's ads in 推荐 (#183)
+	loudnessNorm bool          // 音量均衡: level every stream's loudness
+	comp         companionSvc  // 客厅伴侣服务 (companion.go)
+	dmOff        bool          // bullet comments hidden
+	dmStyle      danmakuStyle  // bullet-comment speed, font size, stroke, opacity
+	dmMergeOff   bool          // repeats each shown, rather than folded into one as 来了×12
+	dmBlock      []string      // words whose bullet comments are not shown, kept on this computer
+	dmBlockText  string        // the blocked word being written in the settings
+	dmBlockBox   ui.Handle
+	// danmuSources are the danmu_api servers bullet comments come from, and
+	// danmuOffset shifts them against the picture.
+	danmuSources []string
+	danmuOffset  time.Duration
+	// dmSourceText is the source address being typed in the settings, and
+	// dmSourceBox the input's focus.
+	dmSourceText string
+	dmSourceBox  ui.Handle
+	// danmuCli is the client of those sources, remade when they change.
+	danmuCli       *danmu.Client
+	danmuCliKey    string
 	dmBadges       map[dmBadgeKey]*dmBadge // merged comments' count pills, by count and size
 	dmSprites      dmSpriteCache           // cached GPU canvases for flying bullet comments
 	dmSettingsOpen bool                    // the bar's danmaku style popover
@@ -576,6 +590,26 @@ type app struct {
 	rr            *rrApp
 	tv            *tvApp
 	fq            *fqApp
+	emby          *embyApp
+	// rexC reads 发现's modules, made once.
+	rexC *rex.Client
+	// embyCfg is the Emby server and session the settings keep, and
+	// embyQuality the bitrate MyEmby asks the server for.
+	embyCfg               emby.Config
+	embyQuality           string
+	embyQualityFirstSaved *bool
+	embySubLangs          string
+	// The sites that know a film better than the server does, and how it is
+	// told to look: TMDB's key and address, Douban on, 伪射手 on.
+	embyTMDBKey  string
+	embyTMDBBase string
+	embyTMDBLang string
+	embyDouban   bool
+	embyShooter  bool
+	// embyFFmpeg decodes on-demand video with ffmpeg instead of the system's
+	// engine, and embyBoardSaved is 首页's document as the settings keep it.
+	embyFFmpeg     bool
+	embyBoardSaved string
 
 	// MyTikTok's state (platform.go, tt_web.go).
 	tt                   *tiktok.Client
@@ -591,7 +625,10 @@ type app struct {
 	dySnap               *platformSnapshot
 	ttSnap               *platformSnapshot
 	subtitlesOff         bool
-	subSize              float32 // 字幕大小, a scale of subSizes; 0 for 标准
+	subSize              float32       // 字幕大小, a scale of subSizes; 0 for 标准
+	subStyle             string        // 字幕样式: subStroke, subBox or subNone
+	subPos               float32       // 字幕位置: share of the picture's height above the bar
+	subDelay             time.Duration // 字幕时间偏移: positive puts the words later
 	subTranslateOff      bool
 	subtitleLang         string
 	subtitleOpen         bool
@@ -1501,6 +1538,7 @@ func (a *app) setVolume(v float64, muted bool) {
 	a.ytApplyVolume(a.sound(modeYouTube))
 	a.rrApplyVolume(a.sound(modeRenren))
 	a.tvApplyVolume(a.sound(modeTVBox))
+	a.embyApplyVolume(a.sound(modeEmby))
 }
 
 // setLoudnessNorm turns 音量均衡 on or off for every stream, open or not.
@@ -1788,6 +1826,7 @@ func (a *app) applyRate() {
 	a.ytApplySpeed(a.rateOf(modeYouTube))
 	a.rrApplySpeed(a.rateOf(modeRenren))
 	a.tvApplySpeed(a.rateOf(modeTVBox))
+	a.embyApplySpeed(a.rateOf(modeEmby))
 }
 
 func (s *slot) pruneDanmaku(at, flightDur time.Duration) {
@@ -2520,6 +2559,10 @@ func (a *app) escape() {
 	}
 	if a.mode == modeFanqie {
 		a.fqEscape()
+		return
+	}
+	if a.mode == modeEmby {
+		a.embyEscape()
 		return
 	}
 	if a.dmSettingsOpen || a.subtitleOpen || a.qualityOpen || a.speedOpen || a.volumeOpen || a.moreOpen || a.shareOpen {
@@ -4496,6 +4539,9 @@ func Run() error {
 		case modeFanqie:
 			a.ensureFQ()
 			a.fqEnsureActiveLoaded()
+		case modeEmby:
+			a.ensureEmby()
+			a.embyEnsureActiveLoaded()
 		case modeTikTok: // from Douyin's state, which it puts aside
 			a.mode = modeDouyin
 			a.switchMode(modeTikTok)

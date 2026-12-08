@@ -34,6 +34,7 @@ const (
 	modeRenren
 	modeTVBox
 	modeFanqie
+	modeEmby
 )
 
 func (m appMode) String() string {
@@ -52,6 +53,8 @@ func (m appMode) String() string {
 		return "tvbox"
 	case modeFanqie:
 		return "fanqie"
+	case modeEmby:
+		return "emby"
 	}
 	return "douyin"
 }
@@ -72,6 +75,8 @@ func parseAppMode(s string) appMode {
 		return modeTVBox
 	case "fanqie", "fq", "novel", "myfanqie":
 		return modeFanqie
+	case "emby", "myemby", "jellyfin":
+		return modeEmby
 	}
 	return modeDouyin
 }
@@ -103,6 +108,8 @@ func modeTitle(m appMode) string {
 		return "MyTV"
 	case modeFanqie:
 		return "MyFanqie"
+	case modeEmby:
+		return "MyEmby"
 	}
 	return "MyDouyin"
 }
@@ -123,6 +130,8 @@ func modeLogo(m appMode) *ui.Bitmap {
 		return tvboxLogo
 	case modeFanqie:
 		return fanqieLogo
+	case modeEmby:
+		return embyLogo
 	}
 	return logo
 }
@@ -702,7 +711,7 @@ func (a *app) switchMode(next appMode) {
 	a.redraw()
 }
 
-const modeCount = int(modeFanqie) + 1
+const modeCount = int(modeEmby) + 1
 
 // modeLayout is the order the modes are listed in and the ones the lists
 // leave out (#197), which the brand menu, the edge dock and 循环切换模式 go
@@ -868,6 +877,8 @@ func (a *app) suspendMode(m appMode) {
 		a.tvSuspend()
 	case modeFanqie:
 		a.fqSuspend()
+	case modeEmby:
+		a.embySuspend()
 	}
 }
 
@@ -894,6 +905,9 @@ func (a *app) enterMode(m appMode) {
 	case modeFanqie:
 		a.ensureFQ()
 		a.fqEnsureActiveLoaded()
+	case modeEmby:
+		a.ensureEmby()
+		a.embyEnsureActiveLoaded()
 	case modeTikTok:
 		if a.win != nil && (!a.signedIn || a.me.ID == "") {
 			a.startTikTokLogin()
@@ -967,9 +981,10 @@ var modeAbout = [modeCount]struct{ short, sub string }{
 	modeRenren:  {"人人", "人人视频 · 美剧韩剧 · 弹幕"},
 	modeTVBox:   {"MyTV", "TVBox 订阅 · T4 / CMS · 直播"},
 	modeFanqie:  {"番茄", "番茄小说 · 书架 · 阅读"},
+	modeEmby:    {"Emby", "自己的 Emby · 媒体库 · 播放"},
 }
 
-// modeKeyName is the window key that switches to m, ⌘1 to ⌘8 in appMode's
+// modeKeyName is the window key that switches to m, ⌘1 to ⌘9 in appMode's
 // order whatever order the lists have.
 func modeKeyName(m appMode) string {
 	return onOff(runtime.GOOS == "darwin", "⌘", "Ctrl+") + strconv.Itoa(int(m)+1)

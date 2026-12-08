@@ -199,6 +199,7 @@ type Live struct {
 	seekPictures  uint64
 	subtitleInput subtitleLocation
 	diagRoute     *proxyRoute // cleared after logging an asynchronous Media Engine failure
+	route         *proxyRoute // what serves the stream, for its byte count
 
 	// pins counts the calls on a player under way with mu unlocked
 	// (unlockPinned); afterPins closes the players and sounds let go of
@@ -209,7 +210,18 @@ type Live struct {
 	// split plays the sound of a stream the proxy split (SplitAudio); nil
 	// while Media Foundation plays it with the picture.
 	split *splitAudio
-	loop  bool
+	// soundErr is why a stream plays without the sound its file has, nil when
+	// it has none or plays with it: a track this computer takes too long to
+	// decode, or cannot (see sourceReaderSound).
+	soundErr error
+	loop     bool
+
+	// ff plays this stream where it is an on-demand video and ffmpeg is on
+	// the machine: the field is set once, before the Live is shared, and nil
+	// for every other stream. shut says the stream was closed, for the calls
+	// that answer before taking mu.
+	ff   *ffLive
+	shut atomic.Bool
 
 	// Loudness levelling (loudness_windows.go): the leveler drives the
 	// engine's volume, from LoudnessMeta or, without it, from the peaks
@@ -244,6 +256,10 @@ func newLive(vp *ui.VideoPlayer, release func(), vod bool, opts StreamOptions) *
 	VideoDiagf("player open vod=%v", vod)
 	return l
 }
+
+// isClosed reports whether l was closed, without taking mu: the ffmpeg
+// branch is consulted before the lock in every call.
+func (l *Live) isClosed() bool { return l.shut.Load() }
 
 // lockOpen locks mu, or reports false, with mu unlocked, once l is closed.
 func (l *Live) lockOpen() bool {
@@ -308,6 +324,16 @@ func openStreamOptions(ctx context.Context, source string, opts StreamOptions, v
 	if len(opts.DecryptKey) != 0 && len(opts.DecryptKey) != 16 {
 		return nil, errors.New("media: decrypt key must be 16 bytes")
 	}
+	// On-demand video goes through ffmpeg only where the caller asks: the
+	// engine is the route a film takes by default. A stream that ffmpeg
+	// cannot open falls back to it below.
+	if vod && opts.FFmpeg && opts.DASH == nil && opts.SABR == nil && len(opts.DecryptKey) == 0 && !opts.SourceReader && ffAvailable() {
+		if l, err := openFFStream(ctx, source, opts); err == nil {
+			return l, nil
+		} else {
+			VideoDiagf("ffmpeg: opening %s with Media Foundation instead: %v", source, err)
+		}
+	}
 	var (
 		norm    string
 		isLocal bool
@@ -353,6 +379,9 @@ func (l *Live) Player() *ui.VideoPlayer {
 // Sync applies deferred seeks once Media Foundation has loaded metadata and
 // settles seeking state as the playhead reaches its target.
 func (l *Live) Sync() {
+	if l.ff != nil && !l.shut.Load() {
+		return
+	}
 	if !l.lockOpen() {
 		return
 	}
@@ -439,6 +468,9 @@ func (l *Live) Sync() {
 }
 
 func (l *Live) Position() time.Duration {
+	if l.ff != nil && !l.isClosed() {
+		return l.ff.Position()
+	}
 	if !l.lockOpen() {
 		return 0
 	}
@@ -455,6 +487,9 @@ func (l *Live) Position() time.Duration {
 // Duration returns the total VOD duration reported by Media Foundation, or 0
 // when unknown or playing a live stream.
 func (l *Live) Duration() time.Duration {
+	if l.ff != nil && !l.isClosed() {
+		return l.ff.Duration()
+	}
 	if !l.lockOpen() {
 		return 0
 	}
@@ -468,6 +503,10 @@ func (l *Live) Duration() time.Duration {
 }
 
 func (l *Live) Play() {
+	if l.ff != nil && !l.shut.Load() {
+		l.ff.Play()
+		return
+	}
 	if !l.lockOpen() {
 		return
 	}
@@ -484,6 +523,10 @@ func (l *Live) Play() {
 }
 
 func (l *Live) Pause() {
+	if l.ff != nil && !l.shut.Load() {
+		l.ff.Pause()
+		return
+	}
 	if !l.lockOpen() {
 		return
 	}
@@ -500,6 +543,10 @@ func (l *Live) Pause() {
 
 func (l *Live) SetSpeed(speed float64) {
 	if math.IsNaN(speed) || math.IsInf(speed, 0) || speed <= 0 {
+		return
+	}
+	if l.ff != nil && !l.shut.Load() {
+		l.ff.SetSpeed(speed)
 		return
 	}
 	if !l.lockOpen() {
@@ -520,6 +567,10 @@ func (l *Live) SetSpeed(speed float64) {
 }
 
 func (l *Live) SetMuted(muted bool) {
+	if l.ff != nil && !l.shut.Load() {
+		l.ff.SetMuted(muted)
+		return
+	}
 	if !l.lockOpen() {
 		return
 	}
@@ -535,6 +586,10 @@ func (l *Live) SetVolume(volume float64) {
 	if math.IsNaN(volume) || math.IsInf(volume, 0) {
 		return
 	}
+	if l.ff != nil && !l.shut.Load() {
+		l.ff.SetVolume(volume)
+		return
+	}
 	if !l.lockOpen() {
 		return
 	}
@@ -546,12 +601,19 @@ func (l *Live) SetVolume(volume float64) {
 }
 
 func (l *Live) Seeking() bool {
+	if l.ff != nil && !l.shut.Load() {
+		return l.ff.Seeking()
+	}
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	return l.hasPending || l.seeking
 }
 
 func (l *Live) Seek(at time.Duration) {
+	if l.ff != nil && !l.shut.Load() {
+		l.ff.Seek(at)
+		return
+	}
 	if !l.lockOpen() {
 		return
 	}
@@ -593,6 +655,9 @@ func (l *Live) Rewind() error {
 }
 
 func (l *Live) Frame() (ui.VideoFrame, error) {
+	if l.ff != nil && !l.shut.Load() {
+		return l.ff.Frame()
+	}
 	if !l.lockOpen() {
 		return ui.VideoFrame{}, io.EOF
 	}
@@ -610,6 +675,10 @@ func (l *Live) Frame() (ui.VideoFrame, error) {
 
 // SetLoop has the video play again from its start each time it ends.
 func (l *Live) SetLoop(loop bool) {
+	if l.ff != nil && !l.shut.Load() {
+		l.ff.SetLoop(loop)
+		return
+	}
 	if !l.lockOpen() {
 		return
 	}
@@ -637,6 +706,9 @@ func (l *Live) WaitReady() (int, int, error) {
 }
 
 func (l *Live) UntilEnd() time.Duration {
+	if l.ff != nil && !l.isClosed() {
+		return l.ff.UntilEnd()
+	}
 	if !l.lockOpen() {
 		return time.Hour
 	}
@@ -653,9 +725,63 @@ func (l *Live) UntilEnd() time.Duration {
 	return max(0, dur-vp.Position())
 }
 
+// StreamBitrate is the bitrate of the film's own samples, measured on the
+// fragments remuxed for the player: every byte of picture and sound, against
+// the seconds of film they hold. 0 when the stream is not an MKV remux, or not
+// enough of it has played.
+func (l *Live) StreamBitrate() int {
+	if l.ff != nil && !l.isClosed() {
+		return l.ff.StreamBitrate()
+	}
+	if !l.lockOpen() {
+		return 0
+	}
+	r := l.route
+	l.mu.Unlock()
+	if r == nil || r.mkvPlan == nil {
+		return 0
+	}
+	return r.mkvPlan.Bitrate()
+}
+
+// EmbeddedCues is every subtitle line read so far out of the film's own
+// container, in order: the proxy sees the clusters it hands the player, so a
+// track the server will not deliver still arrives with the picture, a segment
+// or two ahead of it.
+func (l *Live) EmbeddedCues(track int) []EmbeddedCue {
+	if l.ff != nil && !l.shut.Load() {
+		return l.ff.EmbeddedCues(track)
+	}
+	if !l.lockOpen() {
+		return nil
+	}
+	r := l.route
+	l.mu.Unlock()
+	if r == nil || r.mkvPlan == nil || r.mkvPlan.subs == nil {
+		return nil
+	}
+	return r.mkvPlan.subs.snapshotAt(track)
+}
+
+// SoundError is why the stream plays without the sound its file has, nil when
+// it has none or plays with it.
+func (l *Live) SoundError() error {
+	if l.ff != nil && !l.shut.Load() {
+		return l.ff.SoundError()
+	}
+	if !l.lockOpen() {
+		return nil
+	}
+	defer l.mu.Unlock()
+	return l.soundErr
+}
+
 func (l *Live) UsePixels() error { return nil }
 
 func (l *Live) Snapshot() (*image.RGBA, error) {
+	if l.ff != nil && !l.shut.Load() {
+		return l.ff.Snapshot()
+	}
 	return nil, errors.New("media: Windows video renders directly in the window")
 }
 
@@ -735,11 +861,12 @@ func (l *Live) Close() error {
 		return nil
 	}
 	l.closed = true
+	l.shut.Store(true)
 	noteLiveClose()
 	l.syncMeterLocked()
 	// Detach under mu so concurrent setup/control calls immediately become no-ops.
 	vp, split, rel := l.vp, l.split, l.release
-	l.vp, l.split, l.release, l.diagRoute = nil, nil, nil, nil
+	l.vp, l.split, l.release, l.diagRoute, l.route = nil, nil, nil, nil, nil
 	// The engine shuts down on the thread of the last call on it: this one,
 	// the UI thread for a player it showed, unless a call is still under way
 	// (unlockPinned). mygo's VideoPlayer has no lock, and the frame after this
@@ -760,6 +887,9 @@ func (l *Live) Close() error {
 	// on fails at once.
 	if rel != nil {
 		rel()
+	}
+	if ff := l.ff; ff != nil {
+		ff.Close()
 	}
 	return nil
 }
@@ -829,6 +959,7 @@ const (
 
 	// IMFAttributes (inherits IUnknown: 0..2)
 	vtAttrGetUINT32 = 7
+	vtAttrGetGUID   = 10
 	vtAttrGetUINT64 = 8
 	vtAttrGetBlob   = 15
 	vtAttrSetUINT32 = 21
@@ -956,6 +1087,10 @@ type File struct {
 	fps      float64
 	source   string
 	hasAudio bool
+	// audioIdx is the first audio stream Media Foundation decodes here, the
+	// one this package plays: a DTS or TrueHD track has no decoder in Windows
+	// and is passed over rather than failing the file (see chooseAudioStream).
+	audioIdx uint32
 }
 
 func Open(path string) (*File, error) {
@@ -991,10 +1126,8 @@ func Open(path string) (*File, error) {
 		return nil, errors.New("media: missing or oversized video track")
 	}
 
-	var amt uintptr
-	if hr := mfCall(reader, vtSRGetNativeMediaType, mfFirstAudioStream, 0, uintptr(unsafe.Pointer(&amt))); !mfFailed(hr) && amt != 0 {
-		f.hasAudio = true
-		mfRelease(&amt)
+	if idx, ok := chooseAudioStream(reader); ok {
+		f.hasAudio, f.audioIdx = true, idx
 	}
 
 	f.Duration = presentationDuration(reader)
@@ -1307,7 +1440,7 @@ func (a *AudioDecoder) openLocked() error {
 	if err != nil {
 		return err
 	}
-	if err := configureAudioReader(reader); err != nil {
+	if err := configureAudioReader(reader, a.f.audioIdx); err != nil {
 		mfRelease(&reader)
 		return err
 	}
@@ -1319,11 +1452,12 @@ func (a *AudioDecoder) openLocked() error {
 	return nil
 }
 
-// configureAudioReader selects the first audio stream on reader and configures
-// float32 stereo PCM output at sampleRate.
-func configureAudioReader(reader uintptr) error {
+// configureAudioReader selects audio stream idx on reader and configures
+// float32 stereo PCM output at sampleRate; it fails where Media Foundation has
+// no decoder for that stream's codec.
+func configureAudioReader(reader uintptr, idx uint32) error {
 	mfCall(reader, vtSRSetStreamSelection, mfAllStreams, 0)
-	mfCall(reader, vtSRSetStreamSelection, mfFirstAudioStream, 1)
+	mfCall(reader, vtSRSetStreamSelection, uintptr(idx), 1)
 
 	var mt uintptr
 	if hr, _, _ := procMFCreateMediaType.Call(uintptr(unsafe.Pointer(&mt))); mfFailed(hr) {
@@ -1334,12 +1468,46 @@ func configureAudioReader(reader uintptr) error {
 	mfCall(mt, vtAttrSetUINT32, uintptr(unsafe.Pointer(&mfMTAudioNumChannels)), 2)
 	mfCall(mt, vtAttrSetUINT32, uintptr(unsafe.Pointer(&mfMTAudioSamplesPerSec)), sampleRate)
 	mfCall(mt, vtAttrSetUINT32, uintptr(unsafe.Pointer(&mfMTAudioBitsPerSample)), 32)
-	hr := mfCall(reader, vtSRSetCurrentMediaType, mfFirstAudioStream, 0, mt)
+	hr := mfCall(reader, vtSRSetCurrentMediaType, uintptr(idx), 0, mt)
 	mfRelease(&mt)
 	if mfFailed(hr) {
 		return fmt.Errorf("media: set float32 audio output failed (%#x)", uint32(hr))
 	}
 	return nil
+}
+
+// audioStreams are reader's audio streams, by the index Media Foundation knows
+// each by. Those indices number all of a file's streams together, its video
+// and its subtitles among them, so each one's major type tells what it is; the
+// pseudo index FIRST_AUDIO_STREAM names the first of them only.
+func audioStreams(reader uintptr) []uint32 {
+	const maxStreams = 32
+	var out []uint32
+	for i := uint32(0); i < maxStreams; i++ {
+		var mt uintptr
+		if hr := mfCall(reader, vtSRGetNativeMediaType, uintptr(i), 0, uintptr(unsafe.Pointer(&mt))); mfFailed(hr) || mt == 0 {
+			break
+		}
+		var g mfGUID
+		audio := !mfFailed(mfCall(mt, vtAttrGetGUID, uintptr(unsafe.Pointer(&mfMTMajorType)), uintptr(unsafe.Pointer(&g)))) && g == mfMediaTypeAudio
+		mfRelease(&mt)
+		if audio {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+// chooseAudioStream is the index of the first of reader's audio streams whose
+// samples this computer decodes, and whether it found one: a file whose only
+// sound is DTS or TrueHD plays without it rather than not at all.
+func chooseAudioStream(reader uintptr) (uint32, bool) {
+	for _, idx := range audioStreams(reader) {
+		if configureAudioReader(reader, idx) == nil {
+			return idx, true
+		}
+	}
+	return 0, false
 }
 
 func (a *AudioDecoder) seekLocked(at time.Duration) error {
@@ -1388,7 +1556,7 @@ func (a *AudioDecoder) Read(samples []float32) (int, error) {
 		var streamIdx, flags uint32
 		var ts int64
 		var sample uintptr
-		hr := mfCall(a.reader, vtSRReadSample, mfFirstAudioStream, 0,
+		hr := mfCall(a.reader, vtSRReadSample, uintptr(a.f.audioIdx), 0,
 			uintptr(unsafe.Pointer(&streamIdx)),
 			uintptr(unsafe.Pointer(&flags)),
 			uintptr(unsafe.Pointer(&ts)),

@@ -18,7 +18,23 @@ import (
 // flight is how long a bullet comment takes to cross the video at 1x speed.
 const flight = 8 * time.Second
 
-const dmLanes, dmLanesMax, dmGap = 7, 24, 24 // default/max lanes over the video; px kept between two in a lane
+// dmSpread steps a comment's choice among the lanes that are clear across them
+// by this much of their count each time — the golden ratio, which no whole
+// count divides — so that consecutive comments land far apart.
+const dmSpread = 0.6180339887498949
+
+// dmLanes is the lanes of a video whose height the mode does not say, dmGap
+// the px kept between two comments in a lane.
+const dmLanes, dmGap = 7, 24
+
+// dmLanesMax is the most lanes any picture gets, and so the size of a
+// field's lane table: 2160 lines, a 4K picture's, at the tightest lane a
+// comment takes, with room over. It guards against a bug in the height; it
+// is no limit of 显示区域: a ceiling the picture reaches flattens that setting.
+// At 1392 lines 3/4屏 and 满屏 both came to 24 lanes, 半屏 to 22 — a screen of
+// settings that changed nothing the eye could see — and 24 lanes covered 720
+// lines of 1392, so 满屏 could never fill the picture.
+const dmLanesMax = 96
 
 const (
 	dmTop, dmLaneH = 14, 30 // default first lane offset and lane height
@@ -266,6 +282,7 @@ type dmField struct {
 	lane   map[dy.Danmaku]int // -1: blocked, folded into a repeat, or no room: not shown
 	tail   [dmLanesMax]laneTail
 	own    dy.Danmaku    // the user's last sent: shown even when the lanes are full
+	spread uint32        // comments that have chosen a lane, which spreads them
 	flight time.Duration // flight duration used when these lanes were computed
 	size   float32       // font size used when these lanes were computed
 	lanes  int           // active lane count used when these lanes were computed
@@ -545,11 +562,30 @@ func (f *dmField) placeIn(d dy.Danmaku, tw, w float32, flightDur time.Duration, 
 		maxLanes = dmLanes
 	}
 	maxLanes = min(maxLanes, dmLanesMax)
-	lane := -1
+	// The topmost lane clear would stack every comment of a film that has
+	// seconds between them in its first rows, leaving the rest of 显示区域
+	// empty, so the setting would read as doing nothing, in a window or in
+	// 全屏. Take one of the clear lanes, stepping across them by the golden
+	// ratio so consecutive comments land far apart; a crowded picture, where
+	// few lanes are clear, packs them as it always did.
+	clear := 0
 	for i := range maxLanes {
 		if t := f.tail[i]; t.keepsClear(t.room(), d.At, d.At, tw, w, flightDur) {
-			lane = i
-			break
+			clear++
+		}
+	}
+	lane := -1
+	if clear > 0 {
+		pick := int(float64(f.spread)*dmSpread*float64(clear)) % clear
+		f.spread++
+		for i := range maxLanes {
+			if t := f.tail[i]; t.keepsClear(t.room(), d.At, d.At, tw, w, flightDur) {
+				lane = i
+				if pick == 0 {
+					break
+				}
+				pick--
+			}
 		}
 	}
 	if lane < 0 && d == f.own { // the user's own shows anyway, where the last one set off longest ago
@@ -615,6 +651,7 @@ func flyDanmakuIn[D any](a *app, f *dmField, list []D, key func(D) dy.Danmaku, a
 	merge := !a.dmMergeOff
 	if f.flight != flightDur || f.size != st.Size || f.lanes != lanes || f.merge != merge || !slices.Equal(f.block, a.dmBlock) {
 		f.lane, f.group, f.repeat, f.held = nil, nil, nil, nil
+		f.spread = 0
 		f.tail = [dmLanesMax]laneTail{}
 		f.flight, f.size, f.lanes, f.merge, f.block = flightDur, st.Size, lanes, merge, a.dmBlock
 	}

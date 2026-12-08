@@ -64,6 +64,39 @@ type StreamOptions struct {
 	SplitMP4Audio bool
 	// SourceReader uses the Windows file decoder for a VOD that Media Engine rejects.
 	SourceReader bool
+	// TSAsHLS serves a bare MPEG-TS file as a virtual HLS of its own byte
+	// ranges, for a player that demuxes HLS but no TS file: Media Engine
+	// decodes it on the graphics card, where the file reader decodes it in
+	// software. Duration, when set, spares the plan a read of the file's end.
+	TSAsHLS bool
+	// Duration is how long the stream runs, where the caller knows.
+	Duration time.Duration
+	// Start is where an on-demand video begins, when the caller knows before
+	// it opens: ffmpeg then seeks as it starts rather than after.
+	Start time.Duration
+	// MaxWidth caps the picture's width, 0 for its own.
+	MaxWidth int
+	// Hardware decodes on the graphics card, where the driver takes it.
+	Hardware bool
+	// FFmpeg opens an on-demand video with ffmpeg rather than Media
+	// Foundation. It is off unless a caller asks: the engine decodes on the
+	// graphics card and plays its own sound, which is the route a film takes
+	// by default. FFmpeg is kept for the containers the engine will not read
+	// and for the machines that have no HEVC extension.
+	FFmpeg bool
+	// TSAudio is which of a bare MPEG-TS's sounds to serve, by its place
+	// among them; -1 serves the one this player decodes best.
+	TSAudio int
+	// MKVSubtitle is which of an MKV's subtitle tracks to read as the film
+	// plays, by its place among them; -1 reads the first that holds words.
+	// The cues come back from Live's EmbeddedCues, so a server that will not
+	// hand out a track costs the viewer nothing.
+	MKVSubtitle int
+	// SourceReaderDirect has that decoder read the source at its own address,
+	// with no copy of it and no repackaging: for a container Windows reads over
+	// HTTP as it is, a bare MPEG-TS (which Media Engine cannot open at all),
+	// whose size makes a temporary file out of the question.
+	SourceReaderDirect bool
 	// FastRates plays a split DASH VOD on macOS above 2×, every picture,
 	// from its two tracks joined in a composition (#284). AVFoundation reads
 	// each track whole before that plays, seconds or minutes for a long video
@@ -104,18 +137,22 @@ type proxyRoute struct {
 	source        string
 	sourceHost    string
 	sourcePrivate bool
-	signKey       [32]byte
-	headers       map[string]string
-	client        *http.Client // fetches source upstream
-	filterAds     bool
-	split         *hlsSplit // see StreamOptions.SplitAudio; nil for none
-	mp4           *mp4Split
+	// bytesOut is how much of the stream the player has taken, which is the
+	// one honest measure of the bitrate it is playing.
+	bytesOut  atomic.Int64
+	signKey   [32]byte
+	headers   map[string]string
+	client    *http.Client // fetches source upstream
+	filterAds bool
+	split     *hlsSplit // see StreamOptions.SplitAudio; nil for none
+	mp4       *mp4Split
 	// passthrough: see StreamOptions.passthrough.
 	passthrough bool
 	plan        *cencPlan
 	dash        *dashPlan
 	sabr        *sabrPlan
 	mkvPlan     *mkvPlan
+	tsPlan      *tsVODPlan
 	flv         *flvPlan
 	ctx         context.Context
 	cancel      context.CancelFunc
@@ -723,6 +760,30 @@ func (p *streamProxy) registerAt(ctx context.Context, host, source string, opts 
 			}
 		}
 		resp, err := fetch(client, req)
+		// A server whose redirects to its object store expire before they
+		// arrive refuses about half a TS file's first request (403); a fresh
+		// one gets a live redirect, so it is worth asking again.
+		for try := 0; opts.TSAsHLS && err == nil && resp.StatusCode == http.StatusForbidden && try < 3; try++ {
+			resp.Body.Close()
+			select {
+			case <-probeCtx.Done():
+			case <-time.After(time.Duration(80*(try+1)) * time.Millisecond):
+			}
+			retry, rerr := http.NewRequestWithContext(reqCtx, http.MethodGet, source, nil)
+			if rerr != nil {
+				err = rerr
+				break
+			}
+			for k, v := range hdrs {
+				retry.Header.Set(k, v)
+			}
+			retry.Header = req.Header.Clone()
+			retry.Header.Del("Range")
+			if vod {
+				retry.Header.Set("Range", "bytes=0-")
+			}
+			resp, err = fetch(client, retry)
+		}
 		if err != nil {
 			routeCancel()
 			return "", nil, err
@@ -892,11 +953,26 @@ func (p *streamProxy) registerAt(ctx context.Context, host, source string, opts 
 				routeCancel()
 				return "", nil, errors.New("media: upstream returned non-media text instead of video")
 			}
-			if !route.passthrough && isMKVHeader(route.headData) {
+			if opts.TSAsHLS && !route.passthrough && isTSStart(route.headData) {
+				tsCtx, tsCancel := context.WithTimeout(ctx, mkvProbeTimeout)
+				plan, terr := newTSVODPlan(tsCtx, routeCtx, client, route.source, hdrs, route.headData,
+					tsTotal(resp), opts.Duration.Seconds(), opts.TSAudio)
+				tsCancel()
+				if terr == nil {
+					route.tsPlan = plan
+					route.dropHeadRest()
+					route.headData = nil
+					route.headTotal = 0
+					ext = ".m3u8"
+				} else {
+					VideoDiagf("proxy: MPEG-TS as HLS: %v", terr)
+				}
+			}
+			if route.tsPlan == nil && !route.passthrough && isMKVHeader(route.headData) {
 				// A deadline of its own: a netdisk MKV's Tracks and Cues can
 				// take more than what the preflight's has left.
 				mkvCtx, mkvCancel := context.WithTimeout(ctx, mkvProbeTimeout)
-				plan, merr := newMKVPlan(mkvCtx, routeCtx, client, route.source, hdrs, route.headData, route.headTotal)
+				plan, merr := newMKVPlan(mkvCtx, routeCtx, client, route.source, hdrs, route.headData, route.headTotal, opts.MKVSubtitle)
 				mkvCancel()
 				if errors.Is(merr, ErrNeedsExternalPlayer) {
 					route.dropHeadRest()
@@ -963,6 +1039,50 @@ func (p *streamProxy) routeOf(proxyURL string) *proxyRoute {
 	return p.routes[token]
 }
 
+// countingWriter counts what a response body carried, for the bitrate the
+// player reports, and keeps the interfaces a streaming handler needs.
+type countingWriter struct {
+	w http.ResponseWriter
+	n *atomic.Int64
+}
+
+func (c *countingWriter) Header() http.Header  { return c.w.Header() }
+func (c *countingWriter) WriteHeader(code int) { c.w.WriteHeader(code) }
+func (c *countingWriter) Write(b []byte) (int, error) {
+	n, err := c.w.Write(b)
+	c.n.Add(int64(n))
+	return n, err
+}
+func (c *countingWriter) Flush() {
+	if f, ok := c.w.(http.Flusher); ok {
+		f.Flush()
+	}
+}
+func (c *countingWriter) ReadFrom(r io.Reader) (int64, error) {
+	if rf, ok := c.w.(io.ReaderFrom); ok {
+		n, err := rf.ReadFrom(r)
+		c.n.Add(n)
+		return n, err
+	}
+	n, err := io.Copy(c.w, r)
+	c.n.Add(n)
+	return n, err
+}
+
+// ServedBytes is how many bytes of the stream have reached the player, 0 for
+// a stream that does not go through the loopback proxy.
+func (l *Live) ServedBytes() int64 {
+	if !l.lockOpen() {
+		return 0
+	}
+	r := l.route
+	l.mu.Unlock()
+	if r == nil {
+		return 0
+	}
+	return r.bytesOut.Load()
+}
+
 func (p *streamProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Expected path: /s/<token>/<file>
 	trimmed := strings.TrimPrefix(r.URL.Path, "/s/")
@@ -982,6 +1102,7 @@ func (p *streamProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	route.requests.Add(1)
+	w = &countingWriter{w: w, n: &route.bytesOut}
 	if route.dash != nil {
 		reqCtx, cancel := context.WithCancel(r.Context())
 		defer cancel()
@@ -996,6 +1117,14 @@ func (p *streamProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		stop := context.AfterFunc(route.ctx, cancel)
 		defer stop()
 		route.sabr.serve(reqCtx, w, r, leaf)
+		return
+	}
+	if route.tsPlan != nil {
+		reqCtx, cancel := context.WithCancel(r.Context())
+		defer cancel()
+		stop := context.AfterFunc(route.ctx, cancel)
+		defer stop()
+		route.tsPlan.serve(reqCtx, w, r, leaf)
 		return
 	}
 	if route.mkvPlan != nil {

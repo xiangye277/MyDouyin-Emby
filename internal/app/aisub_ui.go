@@ -416,14 +416,15 @@ func (a *app) drawAISubCue(c *ui.Context, keyPrefix string, cue aisub.Cue, bilin
 	if primary == "" {
 		return
 	}
-	ui.Column(c.Key(keyPrefix + "-ai-sub-layer")).Absolute().Left(48).Right(48).Bottom(bottomInset).
+	look := a.captionLook(stageH)
+	ui.Column(c.Key(keyPrefix + "-ai-sub-layer")).Absolute().Left(48).Right(48).Bottom(a.captionBottom(bottomInset, stageH)).
 		AlignItems(ui.Center).PassThrough().ZIndex(18).Children(func() {
-		size := a.subtitleFont(stageH)
-		ui.Column(c.Key(keyPrefix+"-ai-sub-pill")).MaxWidth(size*44).Padding(size*0.38, size*0.85).Gap(3).Radius(10).
-			AlignItems(ui.Center).Background(ui.RGBA(0, 0, 0, 0.72)).PassThrough().Children(func() {
-			ui.Text(c, tl(primary)).FontSize(size).FontWeight(600).TextColor(white).TextAlign(ui.Center).MaxLines(3).PassThrough()
+		ui.Column(c.Key(keyPrefix+"-ai-sub-pill")).MaxWidth(look.size*44).Padding(look.padY, look.padX).Gap(3).Radius(look.radius).
+			AlignItems(ui.Center).Background(look.plate).PassThrough().Children(func() {
+			a.captionText(c, primary, look).FontWeight(600).TextAlign(ui.Center).MaxLines(3).PassThrough()
 			if secondary != "" {
-				ui.Text(c, tl(secondary)).FontSize(size * 0.78).TextColor(ui.RGBA(255, 255, 255, 0.78)).TextAlign(ui.Center).MaxLines(2).PassThrough()
+				a.captionText(c, secondary, look).FontSize(look.size * 0.78).TextColor(ui.RGBA(255, 255, 255, 0.78)).
+					TextAlign(ui.Center).MaxLines(2).PassThrough()
 			}
 		})
 	})

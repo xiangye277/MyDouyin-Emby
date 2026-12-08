@@ -643,6 +643,10 @@ func (a *app) seekBy() func(d time.Duration) {
 		if a.tvPlaying() && a.tv.player != nil {
 			return func(d time.Duration) { a.tvSeekRelative(d) }
 		}
+	case modeEmby:
+		if a.embyPlaying() {
+			return func(d time.Duration) { a.embySeekRelative(d) }
+		}
 	}
 	return nil
 }
@@ -673,6 +677,7 @@ func (a *app) playerKeys(c *ui.Context, blocked bool) {
 	case a.ytPlaying() && a.yt.player != nil:
 	case a.rrPlaying() && a.rr.player != nil:
 	case (a.tvPlaying() || a.tvLivePlaying()) && a.tv.player != nil:
+	case a.embyPlaying() && a.emby.player != nil:
 	case a.biliPlaying() || a.biliLivePlaying():
 	case s != nil:
 		scope = scopeDouyin
@@ -762,6 +767,8 @@ func (a *app) playPause(blocked, shortVideoBlocked bool) func() {
 		return a.rrTogglePlay
 	case a.tvPlaying() || a.tvLivePlaying():
 		return a.tvTogglePlay
+	case a.embyPlaying():
+		return a.embyTogglePlay
 	}
 	return nil
 }

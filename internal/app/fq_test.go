@@ -92,8 +92,8 @@ func TestFanqieModeRegistrationAndShortcut(t *testing.T) {
 	if modeFanqie.String() != "fanqie" || modeTitle(modeFanqie) != "MyFanqie" || modeLogo(modeFanqie) != fanqieLogo {
 		t.Fatalf("mode identity mismatch: str=%q title=%q logo=%v", modeFanqie.String(), modeTitle(modeFanqie), modeLogo(modeFanqie))
 	}
-	if modeCount != int(modeFanqie)+1 {
-		t.Fatalf("modeCount = %d, want %d", modeCount, int(modeFanqie)+1)
+	if modeCount != int(modeEmby)+1 {
+		t.Fatalf("modeCount = %d, want %d", modeCount, int(modeEmby)+1)
 	}
 	if paletteFor(true, modeFanqie).accent != fanqieAccent || paletteFor(false, modeFanqie).accent != fanqieAccent {
 		t.Fatal("paletteFor(modeFanqie) did not apply fanqieAccent")

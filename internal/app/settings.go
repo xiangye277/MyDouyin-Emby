@@ -14,7 +14,9 @@ import (
 	"time"
 
 	"douyin/internal/aisub"
+	"douyin/internal/danmu"
 	"douyin/internal/dy"
+	"douyin/internal/emby"
 	"douyin/internal/fq"
 	"douyin/internal/yt"
 	"github.com/egoist/mygo"
@@ -26,23 +28,28 @@ import (
 // (连播, the bullet comments, the definition, the volume). They live beside
 // the login's cookies.
 type settings struct {
-	AutoNext       bool          `json:"autoNext"`
-	ReverseNext    bool          `json:"reverseNext,omitempty"`  // 倒序连播 in an author's works or a 合集 (#229)
-	FollowLatest   bool          `json:"followLatest,omitempty"` // 关注 sorted 最新, the newest videos first (#227)
-	SkipLive       bool          `json:"skipLive,omitempty"`
-	SkipAds        bool          `json:"skipAds,omitempty"`      // 推荐 skips what Douyin marks an ad, 带货 among them (#183)
-	LoudnessNorm   bool          `json:"loudnessNorm,omitempty"` // 音量均衡
-	Danmaku        bool          `json:"danmaku"`
-	DanmakuSpeed   float64       `json:"danmakuSpeed,omitempty"`
-	DanmakuSize    float32       `json:"danmakuSize,omitempty"`
-	DanmakuWeight  int           `json:"danmakuWeight,omitempty"`
-	DanmakuStroke  string        `json:"danmakuStroke,omitempty"`
-	DanmakuOpacity float32       `json:"danmakuOpacity,omitempty"`
-	DanmakuArea    float32       `json:"danmakuArea,omitempty"`
-	DanmakuMerge   *bool         `json:"danmakuMerge,omitempty"` // nil or true folds repeats into one, as 来了×12
-	DanmakuBlock   []string      `json:"danmakuBlock,omitempty"` // words whose bullet comments are not shown
-	Quality        string        `json:"quality"`                // "" or 智能 for Douyin's pick
-	LiveQuality    string        `json:"liveQuality,omitempty"`  // "" or 智能 for live default
+	AutoNext       bool     `json:"autoNext"`
+	ReverseNext    bool     `json:"reverseNext,omitempty"`  // 倒序连播 in an author's works or a 合集 (#229)
+	FollowLatest   bool     `json:"followLatest,omitempty"` // 关注 sorted 最新, the newest videos first (#227)
+	SkipLive       bool     `json:"skipLive,omitempty"`
+	SkipAds        bool     `json:"skipAds,omitempty"`      // 推荐 skips what Douyin marks an ad, 带货 among them (#183)
+	LoudnessNorm   bool     `json:"loudnessNorm,omitempty"` // 音量均衡
+	Danmaku        bool     `json:"danmaku"`
+	DanmakuSpeed   float64  `json:"danmakuSpeed,omitempty"`
+	DanmakuSize    float32  `json:"danmakuSize,omitempty"`
+	DanmakuWeight  int      `json:"danmakuWeight,omitempty"`
+	DanmakuStroke  string   `json:"danmakuStroke,omitempty"`
+	DanmakuOpacity float32  `json:"danmakuOpacity,omitempty"`
+	DanmakuArea    float32  `json:"danmakuArea,omitempty"`
+	DanmakuMerge   *bool    `json:"danmakuMerge,omitempty"` // nil or true folds repeats into one, as 来了×12
+	DanmakuBlock   []string `json:"danmakuBlock,omitempty"` // words whose bullet comments are not shown
+	// DanmuSources are the danmu_api servers bullet comments come from, in the
+	// order they are tried; DanmuOffset shifts every comment by seconds, for a
+	// source whose comments run ahead of the file.
+	DanmuSources   []string      `json:"danmuSources"`
+	DanmuOffset    int           `json:"danmuOffset,omitempty"`
+	Quality        string        `json:"quality"`               // "" or 智能 for Douyin's pick
+	LiveQuality    string        `json:"liveQuality,omitempty"` // "" or 智能 for live default
 	Volume         float64       `json:"volume"`
 	PlaybackSpeed  float64       `json:"playbackSpeed"`
 	SpeedStep      float64       `json:"speedStep,omitempty"` // 调速步进 of the speed keys
@@ -70,6 +77,9 @@ type settings struct {
 	Subtitles      *bool         `json:"subtitles,omitempty"`      // nil or true shows WebVTT subtitles on TikTok
 	SubTranslate   *bool         `json:"subTranslate,omitempty"`   // nil or true translates non-Chinese subtitles to Chinese
 	SubtitleSize   float32       `json:"subtitleSize,omitempty"`   // 字幕大小, a scale of subSizes; 0 for 标准
+	SubtitleStyle  string        `json:"subtitleStyle,omitempty"`  // 字幕样式: "stroke", "box" or "none"
+	SubtitlePos    float32       `json:"subtitlePos,omitempty"`    // 字幕位置: share of the picture's height above the bar
+	SubtitleDelay  int           `json:"subtitleDelay,omitempty"`  // 字幕时间偏移 in ms; positive puts the words later
 	SeeThrough     float64       `json:"seeThrough,omitempty"`     // the pinned window's and 小窗's 透明度, 0 to maxSeeThrough
 	CloseToTray    bool          `json:"closeToTray,omitempty"`    // 关闭窗口时缩到托盘 rather than quit
 	BlurAction     string        `json:"blurAction,omitempty"`     // 切走窗口时: "", "pause" or "pip" (#220)
@@ -116,6 +126,29 @@ type settings struct {
 	// ModeSpeeds are each mode's speed by appMode.String, 1x left out (#217).
 	// nil, as written before, plays every mode at PlaybackSpeed.
 	ModeSpeeds map[string]float64 `json:"modeSpeeds,omitempty"`
+
+	// Emby is the server MyEmby is signed in to, and the session's token;
+	// EmbyQuality is the bitrate it asks for, "" for the file as it is.
+	Emby        *emby.Config `json:"emby,omitempty"`
+	EmbyQuality string       `json:"embyQuality,omitempty"`
+	// EmbyQualityFirst plays the file as it is rather than capping its bitrate;
+	// nil is on, which is what a viewer wants until they say otherwise.
+	EmbyQualityFirst *bool `json:"embyQualityFirst,omitempty"`
+	// EmbySubLangs is the language order a default subtitle is looked up in,
+	// comma separated; "" is Chinese then English.
+	EmbySubLangs string `json:"embySubLangs,omitempty"`
+	// The sites that know a film better than the server: TMDB's key and
+	// mirror, Douban on, 伪射手 on.
+	EmbyTMDBKey  string `json:"embyTmdbKey,omitempty"`
+	EmbyTMDBBase string `json:"embyTmdbBase,omitempty"`
+	EmbyTMDBLang string `json:"embyTmdbLang,omitempty"`
+	EmbyDouban   bool   `json:"embyDouban,omitempty"`
+	EmbyShooter  bool   `json:"embyShooter,omitempty"`
+	// EmbyFFmpeg decodes on-demand video with ffmpeg rather than with the
+	// system's own engine, for the containers it will not read.
+	EmbyFFmpeg bool `json:"embyFfmpeg,omitempty"`
+	// EmbyBoard is 首页's document: its sections and blocks, as JSON.
+	EmbyBoard string `json:"embyBoard,omitempty"`
 }
 
 func (s settings) equal(other settings) bool {
@@ -138,6 +171,16 @@ func (s settings) equal(other settings) bool {
 	}
 	eqIntPtr := func(a, b *int, def int) bool {
 		va, vb := def, def
+		if a != nil {
+			va = *a
+		}
+		if b != nil {
+			vb = *b
+		}
+		return va == vb
+	}
+	eqEmby := func(a, b *emby.Config) bool {
+		var va, vb emby.Config
 		if a != nil {
 			va = *a
 		}
@@ -170,7 +213,17 @@ func (s settings) equal(other settings) bool {
 		s.DanmakuOpacity == other.DanmakuOpacity &&
 		s.DanmakuArea == other.DanmakuArea &&
 		eqBoolPtr(s.DanmakuMerge, other.DanmakuMerge, true) &&
+		eqEmby(s.Emby, other.Emby) &&
+		s.EmbyQuality == other.EmbyQuality &&
+		eqBool(s.EmbyQualityFirst, other.EmbyQualityFirst) &&
+		s.EmbySubLangs == other.EmbySubLangs &&
 		slices.Equal(s.DanmakuBlock, other.DanmakuBlock) &&
+		slices.Equal(s.DanmuSources, other.DanmuSources) &&
+		s.SubtitleSize == other.SubtitleSize &&
+		s.SubtitleStyle == other.SubtitleStyle &&
+		s.SubtitlePos == other.SubtitlePos &&
+		s.SubtitleDelay == other.SubtitleDelay &&
+		s.DanmuOffset == other.DanmuOffset &&
 		s.Quality == other.Quality &&
 		s.LiveQuality == other.LiveQuality &&
 		s.Volume == other.Volume &&
@@ -236,7 +289,18 @@ func (s settings) equal(other settings) bool {
 
 // defaultSettings are a first launch's. HGDirect stays nil so unmarshaling
 // cannot mutate a shared pointer and absent values default to true.
-var defaultSettings = settings{Danmaku: true, Volume: 1, PlaybackSpeed: 1, AutoUpdate: true}
+// defaultDanmuSources are the aggregators MyEmby asks for bullet comments
+// until the viewer names their own: both serve danmu_api, whose address ends
+// in its token.
+var defaultDanmuSources = []string{
+	"https://dm.jayking.cc.cd/654321",
+	"https://dm.19660716.xyz/654321",
+}
+
+var defaultSettings = settings{
+	Danmaku: true, Volume: 1, PlaybackSpeed: 1, AutoUpdate: true,
+	DanmuSources: defaultDanmuSources,
+}
 
 // settingsFile is where they are kept; "" without a configuration
 // directory, as in a test.
@@ -276,6 +340,8 @@ func (a *app) loadSettings(file string) {
 	})
 	a.dmMergeOff = s.DanmakuMerge != nil && !*s.DanmakuMerge
 	a.setDanmakuBlock(s.DanmakuBlock)
+	a.setDanmuSources(s.DanmuSources)
+	a.danmuOffset = time.Duration(s.DanmuOffset) * time.Second
 	a.orbit.theme = s.Theme
 	a.mode = parseAppMode(s.Mode)
 	if slices.ContainsFunc(launchPages, func(l struct{ value, label string }) bool { return l.value == s.StartPage }) {
@@ -311,6 +377,9 @@ func (a *app) loadSettings(file string) {
 	a.subtitlesOff = s.Subtitles != nil && !*s.Subtitles
 	a.subTranslateOff = s.SubTranslate != nil && !*s.SubTranslate
 	a.subSize = s.SubtitleSize
+	a.subStyle = s.SubtitleStyle
+	a.subPos = s.SubtitlePos
+	a.subDelay = time.Duration(s.SubtitleDelay) * time.Millisecond
 	a.seeThrough = min(maxSeeThrough, max(0, s.SeeThrough))
 	a.closeToTray = s.CloseToTray
 	if slices.ContainsFunc(blurActions, func(b struct{ value, label string }) bool { return b.value == s.BlurAction }) {
@@ -353,6 +422,23 @@ func (a *app) loadSettings(file string) {
 	a.fqSidecarURL = strings.TrimSpace(s.FQSidecarURL)
 	a.fqSidecarAllowRemote = s.FQSidecarAllowRemote
 	a.fqSidecarChapterPath = strings.TrimSpace(s.FQSidecarChapterPath)
+	a.embyQuality = s.EmbyQuality
+	a.embyQualityFirstSaved = s.EmbyQualityFirst
+	a.embySubLangs = s.EmbySubLangs
+	// The sites that know a film better than the server does: a key in the
+	// file is used from the first frame, so a viewer who filled it in once
+	// finds it still there.
+	a.embyTMDBKey, a.embyTMDBBase = strings.TrimSpace(s.EmbyTMDBKey), strings.TrimSpace(s.EmbyTMDBBase)
+	a.embyTMDBLang, a.embyDouban, a.embyShooter = s.EmbyTMDBLang, s.EmbyDouban, s.EmbyShooter
+	a.embyFFmpeg = s.EmbyFFmpeg
+	a.embyBoardSaved = s.EmbyBoard
+	if s.Emby != nil {
+		cfg := *s.Emby
+		cfg.ServerURL = emby.NormalizeURL(cfg.ServerURL)
+		a.embyCfg = cfg
+	} else {
+		a.embyCfg = emby.Config{}
+	}
 	a.applyTikTokRegion(s.TikTokRegion)
 	if s.ProxyURL != "" {
 		if err := a.applyProxySetting(s.ProxyURL); err != nil {
@@ -407,6 +493,12 @@ func (a *app) current() settings {
 	if norm := a.aiSub.cfg.Normalized(); !norm.IsZero() {
 		aiSubCfg = &norm
 	}
+	var embyCfg *emby.Config
+	if a.embyCfg.ServerURL != "" {
+		cfg := a.embyCfg
+		cfg.ServerURL = emby.NormalizeURL(cfg.ServerURL)
+		embyCfg = &cfg
+	}
 	modeOrder, hiddenModes := a.modes.names()
 	return settings{
 		AutoNext:       a.autoNext,
@@ -424,6 +516,8 @@ func (a *app) current() settings {
 		DanmakuArea:    dm.Area,
 		DanmakuMerge:   dmMerge,
 		DanmakuBlock:   a.dmBlock,
+		DanmuSources:   append(make([]string, 0, len(a.danmuSources)), a.danmuSources...),
+		DanmuOffset:    int(a.danmuOffset / time.Second),
 		Quality:        a.quality,
 		LiveQuality:    a.liveQuality,
 		Volume:         a.volume,
@@ -454,6 +548,9 @@ func (a *app) current() settings {
 		Subtitles:      subs,
 		SubTranslate:   subTr,
 		SubtitleSize:   a.subSize,
+		SubtitleStyle:  a.subStyle,
+		SubtitlePos:    a.subPos,
+		SubtitleDelay:  int(a.subDelay / time.Millisecond),
 		SeeThrough:     a.seeThrough,
 		CloseToTray:    a.closeToTray,
 		BlurAction:     a.blurAction,
@@ -490,6 +587,18 @@ func (a *app) current() settings {
 		FQSidecarURL:         strings.TrimSpace(a.fqSidecarURL),
 		FQSidecarAllowRemote: a.fqSidecarAllowRemote,
 		FQSidecarChapterPath: strings.TrimSpace(a.fqSidecarChapterPath),
+
+		Emby:             embyCfg,
+		EmbyQuality:      a.embyQuality,
+		EmbyQualityFirst: a.embyQualityFirstSaved,
+		EmbySubLangs:     a.embySubLangs,
+		EmbyTMDBKey:      a.embyTMDBKey,
+		EmbyTMDBBase:     a.embyTMDBBase,
+		EmbyTMDBLang:     a.embyTMDBLang,
+		EmbyDouban:       a.embyDouban,
+		EmbyShooter:      a.embyShooter,
+		EmbyFFmpeg:       a.embyFFmpeg,
+		EmbyBoard:        a.embyBoardSaved,
 	}
 }
 
@@ -498,6 +607,15 @@ type settingsWriter struct {
 	writeMu sync.Mutex
 	pending *settings
 	timer   *time.Timer
+}
+
+// eqBool compares two optional flags, nil being false here: both sides come
+// from the same loader, so a nil on either is the same absence.
+func eqBool(a, b *bool) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }
 
 // saveSettings queues the latest changed settings at the end of a frame.
@@ -911,6 +1029,28 @@ func (a *app) settingsBody(c *ui.Context) {
 					a.subtitlesOff = !subOn
 				}
 			})
+			row("字幕样式", "描边、半透明底或不加底板，对所有播放器生效", func() {
+				cur := dmLabelFor(subStyles, a.captionStyle(), "描边")
+				seg("subStyle", "字幕样式选择", cur, dmChoiceLabels(subStyles), func(v string) {
+					a.subStyle = dmValueFor(subStyles, v, subStroke)
+				})
+			})
+			row("字幕位置", "字幕离画面底边的高度，播放器里也能随时调整", func() {
+				cur := dmLabelFor(subPositions, a.captionPosition(), "靠下")
+				seg("subPos", "字幕位置选择", cur, dmChoiceLabels(subPositions), func(v string) {
+					a.subPos = dmValueFor(subPositions, v, subPositions[0].val)
+				})
+			})
+			row("字幕时间偏移", "正值表示字幕比画面晚出现，用于对不上的字幕", func() {
+				cur := captionDelayText(a.subDelay)
+				labels := []string{"−2 秒", "−1.5 秒", "−1 秒", "−0.5 秒", "0 秒", "+0.5 秒", "+1 秒", "+1.5 秒", "+2 秒"}
+				seg("subDelay", "字幕时间偏移选择", cur, labels, func(v string) {
+					steps := []int{-2000, -1500, -1000, -500, 0, 500, 1000, 1500, 2000}
+					if i := slices.Index(labels, v); i >= 0 {
+						a.subDelay = time.Duration(steps[i]) * time.Millisecond
+					}
+				})
+			})
 			row("外语字幕自动译为中文", "外语字幕自动翻译为中文显示", func() {
 				if ui.Switch(c.Key("subTranslate"), &trOn).Label(tl("字幕自动译为中文开关")).Changed() {
 					a.subTranslateOff = !trOn
@@ -948,6 +1088,50 @@ func (a *app) settingsBody(c *ui.Context) {
 					}
 				})
 			}
+			row("弹幕源", "danmu_api 服务地址，末尾带自己的令牌；按顺序尝试", func() {
+				ui.Row(c.Key("dmSource-wrap")).Width(300).Height(32).PaddingX(10).Radius(8).AlignItems(ui.Center).
+					Background(pal.searchTint).Border(1, onOff(c.Focused(a.dmSourceBox), pal.focusBorder, pal.searchBorder)).Children(func() {
+					in := ui.TextInputBase(c.Key("dmSource"), &a.dmSourceText).Bind(&a.dmSourceBox).Grow(1).
+						Placeholder(tl("https://dm.example.com/令牌")).FontSize(12.5).Label(tl("添加弹幕源"))
+					if in.Submitted() {
+						if src := danmu.NormalizeBase(a.dmSourceText); src != "" {
+							a.setDanmuSources(append(slices.Clone(a.danmuSources), src))
+							a.dmSourceText = ""
+							a.saveSettings()
+						}
+					}
+				})
+			})
+			if len(a.danmuSources) > 0 {
+				ui.Row(c.Key("dmSource-list")).Wrap().Gap(6).Padding(0, 16, 10, 16).Children(func() {
+					for i, src := range a.danmuSources {
+						b := ui.ButtonBase(c.Key("dmSource:"+src)).Row().Height(24).PaddingX(10).Gap(5).Radius(12).AlignItems(ui.Center).
+							FocusRing(false).Label(tl("移除弹幕源 "+src)).Border(1, pal.hairline)
+						b.Background(onOff(b.Hovered() || b.FocusVisible(), pal.press, pal.pillBg))
+						b.Children(func() {
+							ui.Text(c, tl(src)).FontSize(11.5).TextColor(pal.text).SingleLine()
+							ui.Icon(c, iconClose).Size(10, 10).TextColor(pal.muted)
+						})
+						if b.Clicked() {
+							a.setDanmuSources(slices.Delete(slices.Clone(a.danmuSources), i, i+1))
+							a.saveSettings()
+						}
+					}
+				})
+			} else {
+				ui.Text(c, tl("没有弹幕源时，播放器不显示弹幕")).FontSize(12).TextColor(pal.muted).Padding(0, 16, 10, 16)
+			}
+			row("弹幕时间偏移", "正值表示弹幕比画面早；播放栏的弹幕菜单里也能临时调整", func() {
+				cur := embyOffsetText(a.danmuOffset)
+				labels := []string{"−2 秒", "−1 秒", "0 秒", "+1 秒", "+2 秒"}
+				seg("dmOffset", "弹幕时间偏移选择", cur, labels, func(v string) {
+					steps := []int{-2, -1, 0, 1, 2}
+					if i := slices.Index(labels, v); i >= 0 {
+						a.danmuOffset = time.Duration(steps[i]) * time.Second
+						a.saveSettings()
+					}
+				})
+			})
 			aiPill := onOff(a.aiSub.cfg.Ready(), "已配置", "未配置")
 			disclosure("aisub", "AI 实时字幕接口", "自填 OpenAI 兼容语音识别与翻译接口", aiPill, a.aiSub.cfg.Ready(), &a.settingsAISubOpen, func() {
 				a.aiSubRows(c, row)

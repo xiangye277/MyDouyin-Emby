@@ -132,6 +132,7 @@ var (
 	renrenAccent  = ui.Hex("#0a84ff")
 	tvboxAccent   = ui.Hex("#7c5cff")
 	fanqieAccent  = ui.Hex("#fa541c")
+	embyAccent    = ui.Hex("#52b54b")
 )
 
 // paletteFor returns the window palette for the given appearance and app mode
@@ -153,6 +154,8 @@ func paletteFor(dark bool, mode appMode) palette {
 		p.accent = tvboxAccent
 	case modeFanqie:
 		p.accent = fanqieAccent
+	case modeEmby:
+		p.accent = embyAccent
 	default:
 		p.accent = douyinAccent
 	}

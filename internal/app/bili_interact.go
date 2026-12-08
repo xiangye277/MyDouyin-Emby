@@ -188,10 +188,10 @@ func (a *app) biliSubtitleMenu(c *ui.Context, bp *biliPlayer) {
 }
 
 func (a *app) biliSubtitleOverlay(c *ui.Context, bp *biliPlayer, at time.Duration, controlsVisible bool, stageH float32) {
-	if a.clear || bp == nil || bp.activeSubIdx < 0 || len(bp.subCues) == 0 {
+	if a.clear || a.subtitlesOff || bp == nil || bp.activeSubIdx < 0 || len(bp.subCues) == 0 {
 		return
 	}
-	text := bili.ActiveSubtitle(bp.subCues, at)
+	text := bili.ActiveSubtitle(bp.subCues, a.captionTime(at))
 	if text == "" {
 		return
 	}
@@ -199,11 +199,11 @@ func (a *app) biliSubtitleOverlay(c *ui.Context, bp *biliPlayer, at time.Duratio
 	if controlsVisible {
 		bottomInset = 78
 	}
-	ui.Row(c.Key("bili-sub-overlay")).Absolute().Left(32).Right(32).Bottom(bottomInset).
+	look := a.captionLook(stageH)
+	ui.Row(c.Key("bili-sub-overlay")).Absolute().Left(32).Right(32).Bottom(a.captionBottom(bottomInset, stageH)).
 		Justify(ui.Center).AlignItems(ui.End).PassThrough().ZIndex(18).Children(func() {
-		size := a.subtitleFont(stageH)
-		ui.Box(c).Padding(size*0.38, size*0.85).Radius(8).Background(ui.RGBA(0, 0, 0, 0.64)).PassThrough().Children(func() {
-			ui.Text(c, tl(text)).FontSize(size).FontWeight(600).TextColor(white).TextAlign(ui.Center).MaxLines(3).PassThrough()
+		ui.Box(c).Padding(look.padY, look.padX).Radius(8).Background(look.plate).PassThrough().Children(func() {
+			a.captionText(c, text, look).FontWeight(600).TextAlign(ui.Center).MaxLines(3).PassThrough()
 		})
 	})
 }

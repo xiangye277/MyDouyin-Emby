@@ -1,6 +1,7 @@
 package app
 
 import (
+	"strconv"
 	"strings"
 	"time"
 
@@ -13,11 +14,21 @@ import (
 )
 
 // subSizes are 字幕大小's choices, each scaling the size the stage gives
-// subtitles; every player's take it.
-var subSizes = []struct {
+// subtitles; every player's take it. The bar's panels list them from
+// subSizeScales, so that the two cannot drift apart.
+var subSizes = func() []struct {
 	label string
 	scale float32
-}{{"小", 0.8}, {"标准", 1}, {"大", 1.25}, {"特大", 1.5}}
+} {
+	out := make([]struct {
+		label string
+		scale float32
+	}, len(subSizeScales))
+	for i, ch := range subSizeScales {
+		out[i].label, out[i].scale = ch.label, ch.val
+	}
+	return out
+}()
 
 func (a *app) subtitleScale() float32 {
 	for _, s := range subSizes {
@@ -32,6 +43,104 @@ func (a *app) subtitleScale() float32 {
 // players grow captions with the picture, 15 at least, times 字幕大小.
 func (a *app) subtitleFont(h float32) float32 {
 	return max(15, h*0.032) * a.subtitleScale()
+}
+
+// 字幕样式: what stands behind the words, so that they read over any picture.
+const (
+	subStroke = "stroke" // 描边: a dark outline round each glyph
+	subBox    = "box"    // 半透明底: a translucent plate behind the line
+	subNone   = "none"   // 无: the words alone, a shadow under them
+)
+
+// The caption panel's choices, as the danmaku panel's (dmChoice): a pill row
+// of them sets one.
+var (
+	subStyles     = []dmChoice[string]{{subStroke, "描边"}, {subBox, "半透明底"}, {subNone, "无"}}
+	subPositions  = []dmChoice[float32]{{0.02, "靠下"}, {0.10, "居中"}, {0.22, "较高"}}
+	subSizeScales = []dmChoice[float32]{{0.8, "小"}, {1, "标准"}, {1.25, "大"}, {1.5, "特大"}}
+)
+
+// captionLook is how captions look on a stage: the size 字幕大小 gives them,
+// the ink and the plate 字幕样式, and where 字幕位置 puts them above the bar.
+type captionLook struct {
+	size       float32
+	ink        ui.Color
+	plate      ui.Color // behind the words; transparent for 描边 and 无
+	padY, padX float32
+	radius     float32
+}
+
+// captionStyle is 字幕样式 as it stands, 描边 when nothing was chosen.
+func (a *app) captionStyle() string {
+	switch a.subStyle {
+	case subBox, subNone, subStroke:
+		return a.subStyle
+	}
+	return subStroke
+}
+
+// captionPosition is 字幕位置 as it stands: the share of the picture's height
+// the words sit above the bar, 靠下 when nothing was chosen.
+func (a *app) captionPosition() float32 {
+	if a.subPos > 0 {
+		return a.subPos
+	}
+	return subPositions[0].val
+}
+
+// captionLook is how a caption looks on a stage stageH high.
+func (a *app) captionLook(stageH float32) captionLook {
+	size := a.subtitleFont(stageH)
+	look := captionLook{size: size, ink: white, radius: 10}
+	if a.captionStyle() == subBox {
+		look.plate = ui.RGBA(0, 0, 0, 0.62)
+		look.padY, look.padX = size*0.36, size*0.8
+	}
+	return look
+}
+
+// captionBottom is where a caption of a stage stageH high sits: above the bar
+// that takes inset at the picture's bottom, as 字幕位置 puts it.
+func (a *app) captionBottom(inset, stageH float32) float32 {
+	return inset + stageH*a.captionPosition()
+}
+
+// captionText is the words of a caption, drawn as 字幕样式 says: an outline
+// for 描边, a shadow for 无, plain for 半透明底, whose plate stands behind them.
+func (a *app) captionText(c *ui.Context, text string, look captionLook) ui.Element {
+	t := ui.Text(c, tl(text)).FontSize(look.size).TextColor(look.ink)
+	switch a.captionStyle() {
+	case subBox:
+		return t
+	case subNone:
+		return t.TextShadow(0, 1, 3, ui.RGBA(0, 0, 0, 0.55))
+	}
+	return t.TextStroke(max(1, look.size*0.055), ui.RGBA(0, 0, 0, 0.88)).
+		TextShadow(0, 1, 2, ui.RGBA(0, 0, 0, 0.35))
+}
+
+// captionDelayText is 字幕时间偏移 as the panel and the settings show it, in
+// the halves of a second its steps move by — embyOffsetText rounds to whole
+// seconds, which would show a 0.5 s shift as none.
+func captionDelayText(d time.Duration) string {
+	if d == 0 {
+		return "0 秒"
+	}
+	sign := "+"
+	if d < 0 {
+		sign = "−"
+		d = -d
+	}
+	return sign + strconv.FormatFloat(d.Seconds(), 'f', -1, 64) + " 秒"
+}
+
+// captionTime is the time of the cues to show when the playhead is at at: a
+// positive 字幕时间偏移 puts the words later, so those of an earlier time show.
+func (a *app) captionTime(at time.Duration) time.Duration { return at - a.subDelay }
+
+// resetCaptionLook puts 字幕样式, 字幕位置, 字幕时间偏移 and 字幕大小 back.
+func (a *app) resetCaptionLook() {
+	a.subStyle, a.subPos, a.subDelay, a.subSize = "", 0, 0, 0
 }
 
 // subtitleSizeRow picks 字幕大小 at the foot of a subtitle menu.
@@ -287,16 +396,16 @@ func (a *app) subtitleOverlay(c *ui.Context, s *slot, at time.Duration, bottomIn
 	if !a.isTikTok() || a.subtitlesOff || a.clear || a.listen || s == nil || s.v.Live != nil || len(cues) == 0 {
 		return
 	}
-	text := tiktok.ActiveSubtitle(cues, at)
+	text := tiktok.ActiveSubtitle(cues, a.captionTime(at))
 	if text == "" {
 		return
 	}
-	ui.Row(c.Key("subtitle-layer")).Absolute().Left(84).Right(84).Bottom(bottomInset).
+	look := a.captionLook(stageH)
+	ui.Row(c.Key("subtitle-layer")).Absolute().Left(84).Right(84).Bottom(a.captionBottom(bottomInset, stageH)).
 		Justify(ui.Center).AlignItems(ui.End).PassThrough().ZIndex(6).Children(func() {
-		size := a.subtitleFont(stageH)
-		ui.Box(c.Key("subtitle-pill")).MaxWidth(size*42).Padding(size*0.38, size*0.85).Radius(10).
-			Background(ui.RGBA(0, 0, 0, 0.62)).PassThrough().Children(func() {
-			ui.Text(c, tl(text)).FontSize(size).FontWeight(600).TextColor(white).MaxLines(3).PassThrough()
+		ui.Box(c.Key("subtitle-pill")).MaxWidth(look.size*42).Padding(look.padY, look.padX).Radius(look.radius).
+			Background(look.plate).PassThrough().Children(func() {
+			a.captionText(c, text, look).FontWeight(600).MaxLines(3).PassThrough()
 		})
 	})
 }

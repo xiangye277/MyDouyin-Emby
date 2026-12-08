@@ -1523,19 +1523,19 @@ func (a *app) ytStage(c *ui.Context, y *ytApp, yp *ytPlayer) {
 		hasNative := !a.subtitlesOff && yp.activeSubIdx >= 0 && len(yp.subCues) > 0
 		if !a.syncAndDrawAISubtitle(c, "yt", yp.aiSubSource(), at, yp.paused, hasNative, bottomOffset, bounds.H) {
 			if !a.clear && hasNative {
-				if cue, ok := ytActiveCue(yp.subCues, at); ok {
-					ui.Column(c.Key("yt-sub-overlay")).Absolute().Left(32).Right(32).Bottom(bottomOffset).
+				if cue, ok := ytActiveCue(yp.subCues, a.captionTime(at)); ok {
+					look := a.captionLook(bounds.H)
+					ui.Column(c.Key("yt-sub-overlay")).Absolute().Left(32).Right(32).Bottom(a.captionBottom(bottomOffset, bounds.H)).
 						AlignItems(ui.Center).PassThrough().ZIndex(12).Children(func() {
-						size := a.subtitleFont(bounds.H)
-						ui.Column(c).Padding(size*0.38, size*0.85).Gap(3).Radius(8).AlignItems(ui.Center).
-							Background(ui.RGBA(0, 0, 0, 0.72)).PassThrough().Children(func() {
+						ui.Column(c).Padding(look.padY, look.padX).Gap(3).Radius(look.radius).AlignItems(ui.Center).
+							Background(look.plate).PassThrough().Children(func() {
 							if cue.Translated != "" && cue.Translated != cue.Text {
-								ui.Text(c, tl(cue.Translated)).FontSize(size).FontWeight(600).TextColor(white)
+								a.captionText(c, cue.Translated, look).FontWeight(600)
 								if yp.subBilingual { // the original, smaller under it
-									ui.Text(c, tl(cue.Text)).FontSize(size * 0.78).TextColor(ui.RGBA(255, 255, 255, 0.78))
+									a.captionText(c, cue.Text, look).FontSize(look.size * 0.78).TextColor(ui.RGBA(255, 255, 255, 0.78))
 								}
 							} else {
-								ui.Text(c, tl(cue.Text)).FontSize(size).FontWeight(500).TextColor(white)
+								a.captionText(c, cue.Text, look).FontWeight(500)
 							}
 						})
 					})
