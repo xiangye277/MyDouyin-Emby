@@ -1,5 +1,20 @@
 # 更新说明
 
+## 0.2.95-emby
+
+- **新增 MyEmby 模式（第九个模式，`⌘9` / `Ctrl+9`）：连上你自己的 Emby 媒体库**：
+  - **浏览**：左侧 dock 八项（发现 / 首页 / 在看 / 下载 / 媒体库 / 搜索 / 收藏 / 服务器）；首页是可编辑的版式板，六种版式搭配七类数据源，增删改即时保存；书架支持鼠标横向拖动；`IncludeItemTypes` 不带 `Episode` 的递归查询、`/Items/Latest` 必带 `ParentId`，避开常见 500 与 503；
+  - **播放**：`PlaybackInfo` 携带完整 `DeviceProfile` 协商，直连优先，裸 MPEG-TS 走本地虚拟 HLS；字幕从 MKV 容器实时读取（不依赖服务器字幕接口）；弹幕接弹弹play v2 兼容接口（支持自建 `danmu_api`）；控制栏鼠标静止自动隐藏，播放器时间读取移出绘图线程，不再卡界面 5 秒；
+  - **解码**：默认系统硬解（Windows 为全进程共享 D3D11 设备的 Media Foundation，macOS 为 AVFoundation），ffmpeg 为「服务器 → 解码器」里的可选开关；HDMI/HDR 与 SDR 源优先策略按实测落表；
+  - **元数据**：详情页一次 TMDB `append_to_response` 带全标语、演职员、分级、预算票房、预告、推荐与剧照；国家 76 / 语言 40 / 公司 68 / 关键词 146 条中文化对照，播出平台三级取图（TMDB 官方 logo → Rex 标记 → 品牌色字标）；手动匹配与取消匹配，绑定后不被自动识别覆盖；
+  - **TMDB 五层兜底**：双主机（`api.themoviedb.org` / `api.tmdb.org`，记住上次成功者）、单主机 5 秒超时、Bearer 与 query 两种带 Key 方式、三语链（zh-CN → zh-TW → en-US）、三级 append；404 不换语言、鉴权失败不换主机；
+  - **下载与统计**：「下载」支持 Range 断点续传、暂停继续与离线观看；「在看」按星期与小时画热力图，配类型分布、最近十二周、每日时长、月历与趋势，数据仅存本机；
+  - **发现**：媒体库四个书架（最新添加 / 高分佳作 / 看得最多 / 剧集）加「动漫订阅」小节，来自 Rex 公开源，按周更新；
+  - **横幅**：只接受真透明标题图（≥3% 完全透明），暗底与字烘焙在同一张位图、黑墨自动提亮、接触阴影按字高 1/90，不透明图改为自排字名；
+  - **不引入任何外部 Go 依赖**，不需要 FFmpeg、Node 或 Emby Premiere；发布包与仓库不含服务器地址、账号、token 与 TMDB Key。
+  - 设计与逐轮审查见 [`docs/emby/design.md`](docs/emby/design.md)、[`docs/emby/review.md`](docs/emby/review.md)，用户说明见 [`docs/emby/README.md`](docs/emby/README.md)，推出方案见 [`docs/emby/launch.md`](docs/emby/launch.md)。
+
+
 ## 0.2.95
 
 - Windows 长时间播放资源泄漏修复与外部播放器增强（感谢 @zhangfulin2019，#342；感谢 @2269347446，#334；感谢 @HMwancheng，#332；感谢 @Liuph1979，#319）：

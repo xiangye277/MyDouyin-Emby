@@ -14,13 +14,15 @@
   <img src="docs/renren-icon.png" width="80" height="80" alt="MyRenren 人人视频桌面模式图标">
   &nbsp;&nbsp;&nbsp;&nbsp;
   <img src="docs/tvbox-icon.png" width="80" height="80" alt="MyTV 影视（TVBox）桌面模式图标">
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <img src="docs/emby-icon.png" width="80" height="80" alt="MyEmby 自己的 Emby 媒体库桌面模式图标">
 </p>
 
-# MyDouyin · MyHongguo · MyTikTok · MyBili · MyYouTube · MyRenren · MyTV
+# MyDouyin · MyHongguo · MyTikTok · MyBili · MyYouTube · MyRenren · MyTV · MyEmby
 
 **开源原生七合一视频桌面客户端（macOS / Windows）**
 
-**MyDouyin** 是基于 Go 与 [MyGo](https://github.com/egoist/mygo) 构建的轻量原生桌面软件，在一个窗口内集成 **抖音（MyDouyin）**、**红果短剧（MyHongguo）**、**TikTok（MyTikTok）**、**哔哩哔哩（MyBili）**、**YouTube（MyYouTube）**、**人人视频（MyRenren）** 与 **TVBox 影视（MyTV）** 七种模式，原生支持 **macOS 13 Ventura 及以上（Apple Silicon / Intel）** 与 **Windows 10/11（x64）**。无需 Electron、无需安卓模拟器、无需额外安装 FFmpeg、Node/Deno 或 yt-dlp，打开即可通过系统硬件解码观看六大平台内容，以及你自己添加的 TVBox 订阅、OpenList / WebDAV 网盘与直播源。国内平台直连，海外平台走代理，互不干扰。
+**MyDouyin** 是基于 Go 与 [MyGo](https://github.com/egoist/mygo) 构建的轻量原生桌面软件，在一个窗口内集成 **抖音（MyDouyin）**、**红果短剧（MyHongguo）**、**TikTok（MyTikTok）**、**哔哩哔哩（MyBili）**、**YouTube（MyYouTube）**、**人人视频（MyRenren）** 与 **TVBox 影视（MyTV）** 七种模式，原生支持 **macOS 13 Ventura 及以上（Apple Silicon / Intel）** 与 **Windows 10/11（x64）**。无需 Electron、无需安卓模拟器、无需额外安装 FFmpeg、Node/Deno 或 yt-dlp，打开即可通过系统硬件解码观看六大平台内容，以及你自己添加的 TVBox 订阅、OpenList / WebDAV 网盘与直播源。同一扇窗口里还有 **MyEmby**（`⌘9`）：连上你自己的 Emby 服务器，浏览与播放你的影片库，直连原片、本机解码，不转码、不上传。国内平台直连，海外平台走代理，互不干扰。
 
 **简体中文** · [English](README.en.md)
 
@@ -28,7 +30,7 @@
 
 [![Listed on Awesome MyGo](https://awesomemygo.dev/badge.svg)](https://awesomemygo.dev/apps/mydouyin)
 
-**[下载最新版](https://github.com/margbug01/MyDouyin/releases/latest)** · [产品定义](#mydouyin-七模式桌面客户端是什么) · [对比传统方案](#为什么用-mydouyin-替代网页版electron-客户端或安卓模拟器) · [抖音](#抖音模式mydouyin引力场原生播放直播与评论) · [红果短剧](#红果短剧模式myhongguo电脑端免登录看免费短剧与漫剧) · [TikTok](#tiktok-模式mytiktokfor-you多语言字幕翻译直播与海外代理) · [哔哩哔哩](#哔哩哔哩模式mybili视频番剧分段弹幕直播与扫码登录) · [YouTube](#youtube-模式myyoutube纯-go-sabr-播放中英双语字幕与一键授权) · [人人视频](#人人视频模式myrenren美剧韩剧电影弹幕与原生续播) · [TVBox 影视](#影视模式mytvtvbox-订阅网盘直播与投屏) · [性能实测](#实测性能与资源占用数据) · [安装指南](#如何在-macos-与-windows-上安装与更新) · [路线图](ROADMAP.md) · [常见问题](#常见问题faq)
+**[下载最新版](https://github.com/margbug01/MyDouyin/releases/latest)** · [产品定义](#mydouyin-七模式桌面客户端是什么) · [对比传统方案](#为什么用-mydouyin-替代网页版electron-客户端或安卓模拟器) · [抖音](#抖音模式mydouyin引力场原生播放直播与评论) · [红果短剧](#红果短剧模式myhongguo电脑端免登录看免费短剧与漫剧) · [TikTok](#tiktok-模式mytiktokfor-you多语言字幕翻译直播与海外代理) · [哔哩哔哩](#哔哩哔哩模式mybili视频番剧分段弹幕直播与扫码登录) · [YouTube](#youtube-模式myyoutube纯-go-sabr-播放中英双语字幕与一键授权) · [人人视频](#人人视频模式myrenren美剧韩剧电影弹幕与原生续播) · [TVBox 影视](#影视模式mytvtvbox-订阅网盘直播与投屏) · [Emby](#emby-模式myemby你自己的媒体库) · [性能实测](#实测性能与资源占用数据) · [安装指南](#如何在-macos-与-windows-上安装与更新) · [路线图](ROADMAP.md) · [常见问题](#常见问题faq)
 
 <br>
 
@@ -76,6 +78,7 @@
 - 顶栏右上角提供全局**窗口置顶**图钉按钮（七种模式通用），开启后以当前模式强调色高亮；置顶仅在当前会话生效，网页全屏下也可按 `⌘⇧T`（macOS） / `Ctrl+Shift+T`（Windows/Linux）随时切换。
 - 网页全屏时支持缩窄窗口：当窗口收窄到不足以并排显示侧栏时，评论、选集与相关推荐自动转为右侧浮层不挤压画面；抖音、红果与 B 站均提供「贴合视频 / 去黑边」按钮一键贴合视频比例。
 - 切换模式时自动保存观看进度并释放退出模式的播放器，避免后台音频残留或双播放器占内存；各模式的账号会话与页面栈各自独立保留。
+- 切换胶囊里位于第 8 位的是 **MyFanqie**（番茄小说，`⌘8`），第 9 位是 **MyEmby**（自己的 Emby，`⌘9`）；不用的模式可以在胶囊里隐藏，界面与快捷键保持整洁。
 - 红果、TikTok、B 站、YouTube、人人视频与 MyTV 服务均采用懒初始化策略，仅在首次切入对应模式时才初始化，日常只用单一模式不会触发其他平台的网络请求。
 
 ## 抖音模式（MyDouyin）：引力场、原生播放、直播与评论
@@ -199,6 +202,28 @@ MyTV 自己不带影片。第一次进入时，在「片源管理」里添加订
 | **网盘扫码登录** | 订阅里的网盘爬虫要求扫码时，应用内直接弹出二维码；订阅带配置站时，播放失败后的「重新扫码」会替你打开配置站里对应网盘的登录入口，关掉登录弹窗后自动重播。 |
 | **可选的安卓源引擎** | 订阅里的安卓 JAR / 脚本站点（type 3）需要另装安卓源引擎，普通订阅、网盘与直播用不到。在「设置 → MyTV」点「一键安装」，或点片源提示条里的「安装安卓源引擎」即可，安装包自带 Java，不用另装（macOS 约 110 MB，Windows 约 210 MB，Windows 版还带 Python、Node 与 PHP 运行时）。引擎是独立进程，基于 GPL-3.0 的 [xiugou-tv](https://github.com/qfw66/xiugou-tv)，不打包进 MyDouyin；也可以用 `./scripts/build-tvbox-engine.sh` 自己构建，再在「手动配置」里填本地 `.zip` 路径。引擎在需要时才启动，随应用退出；Windows 优先使用 `javaw.exe`，不弹控制台窗口。 |
 
+## Emby 模式（MyEmby）：你自己的媒体库
+
+在同一个窗口里连上你自己的 Emby 服务器，浏览、播放、下载和统计你的影片库。默认直连原片、由本机解码，**不请求转码、不使用 Emby Premiere**，也不上传任何内容。
+
+| 功能模块 | 具体能力 |
+| --- | --- |
+| **可编辑首页** | 首页由「版式 + 数据源」组成：大横幅、宽卡横排、海报墙、双列、时间线、榜单六种版式，继续观看、最新入库、高分、收藏、最近播放、类型、猜你喜欢七类来源，增删改即时生效并保存 |
+| **满血横幅** | 用影片自己的透明标题图，暗底与字烘焙在同一张图里，黑字自动提亮；标题图不是真透明时改画字名，不把带底色的图贴上剧照 |
+| **详情页** | 一次 TMDB 请求带全标语、演职员、分级、预算票房、预告、推荐与剧照；国家、语言、公司、关键词中文化，播出平台用官方 logo |
+| **播放** | `PlaybackInfo` 带设备档案协商，直连优先；裸 MPEG-TS 走本地虚拟 HLS；字幕从 MKV 容器实时读；弹幕接弹弹play v2；控制栏鼠标静止自动隐藏 |
+| **解码** | 默认系统硬解（Media Foundation / D3D11 共享纹理、AVFoundation），ffmpeg 为可选开关；播放器时间读取走独立协程，不卡界面 |
+| **下载与「在看」** | 详情页一键下载、Range 断点续传、断网可看；「在看」按星期与小时画热力图，配类型分布、最近十二周、每日时长、月历与趋势 |
+| **发现** | 媒体库四个书架（最新添加 / 高分佳作 / 看得最多 / 剧集），下面是 Rex 公开源的动漫订阅，按周更新 |
+| **数据来源** | TMDB、豆瓣、OpenSubtitles、伪射手、Assrt、Trakt、TheIntroDB / IntroDB / PublicMetaDB、MoviePilot、弹弹play；TMDB 五层兜底，只补空缺不覆盖服务器 |
+
+- **不需要额外组件**：不装 FFmpeg、Node 或解码包，也不需要 Emby Premiere。
+- **不会碰其他模式**：只在进入 Emby 时初始化，未登录不发任何请求；各模式会话与页面栈互不影响。
+- **隐私**：服务器地址、token 与 TMDB Key 只存在本机 `settings.json`；本仓库与发布包不含任何服务器地址或密钥。
+- **完整说明**：[docs/emby/README.md](docs/emby/README.md) · **推出方案**：[docs/emby/launch.md](docs/emby/launch.md) · **设计取舍**：[docs/emby/design.md](docs/emby/design.md) · **逐轮审查**：[docs/emby/review.md](docs/emby/review.md)
+
+**未包含**：音乐、照片、直播电视、播放列表、搜索历史；Anime4K、杜比视界 P7、投屏、画中画；预告片内嵌播放；字幕选择与跳过片头的界面。
+
 ## 实测性能与资源占用数据
 
 以下关键指标均来自本仓库实测记录，完整测试方法见 [PERFORMANCE.md](PERFORMANCE.md) 与 [CHANGELOG.md](CHANGELOG.md)：
@@ -264,6 +289,8 @@ curl -fsSL https://dl.imclawd.tech/mydouyin/install.sh | sh
 | 切换到 YouTube 模式（MyYouTube） | `⌘5`（macOS） / `Ctrl+5`（Windows） |
 | 切换到人人视频模式（MyRenren） | `⌘6`（macOS） / `Ctrl+6`（Windows） |
 | 切换到影视模式（MyTV） | `⌘7`（macOS） / `Ctrl+7`（Windows） |
+| 切换到番茄小说模式（MyFanqie） | `⌘8`（macOS） / `Ctrl+8`（Windows） |
+| 切换到 Emby 模式（MyEmby） | `⌘9`（macOS） / `Ctrl+9`（Windows） |
 | 切换窗口置顶（支持网页全屏） | `⌘⇧T`（macOS） / `Ctrl+Shift+T`（Windows/Linux） |
 | 播放 / 暂停当前视频或短剧 | `Space`（空格） |
 | 切换上一条 / 下一条视频，或上一集 / 下一集 | `↑` / `↓` 或 `W` / `S` |
@@ -401,7 +428,11 @@ MyDouyin 尚未进行 Apple 官方公证，macOS Gatekeeper 会默认拦截首�
 
 ### 七种模式的登录凭证、追剧记录和个人设置保存在哪里？
 
-所有个人数据只保存在本机标准应用配置目录中（macOS 位于 `~/Library/Application Support/Douyin`、`~/Library/Application Support/TikTok` 与 `~/Library/Application Support/mydouyin`，Windows 位于 `%APPDATA%` 对应目录）。其中 B 站登录会话存于 `bilibili-session.json`，YouTube OAuth 会话存于 `youtube-session.json`，人人视频会话存于 `renren-session.json`（`0600` 权限），跨平台历史存于 `hub.json`。MyTV 的片源、收藏与观看记录存于 `Douyin/tvbox/` 目录下的 `tvbox-state.json`、`tvbox-favorites.json` 与 `tvbox-history.json`，安卓源引擎默认装在 `Douyin/tvbox/engine`。覆盖安装或应用内热更新均会保留登录态、偏好设置与追剧进度。
+所有个人数据只保存在本机标准应用配置目录中（macOS 位于 `~/Library/Application Support/Douyin`、`~/Library/Application Support/TikTok` 与 `~/Library/Application Support/mydouyin`，Windows 位于 `%APPDATA%` 对应目录）。其中 B 站登录会话存于 `bilibili-session.json`，YouTube OAuth 会话存于 `youtube-session.json`，人人视频会话存于 `renren-session.json`（`0600` 权限），跨平台历史存于 `hub.json`。MyTV 的片源、收藏与观看记录存于 `Douyin/tvbox/` 目录下的 `tvbox-state.json`、`tvbox-favorites.json` 与 `tvbox-history.json`，安卓源引擎默认装在 `Douyin/tvbox/engine`。Emby 模式的服务器地址、token 与 TMDB Key 存在同一个 `settings.json` 的 `emby` 字段与 `embyTmdbKey` 里（明文，切勿外发）；公开仓库与发布包不含任何服务器或密钥，把 `%APPDATA%` 指向空目录启动即可验证。覆盖安装或应用内热更新均会保留登录态、偏好设置与追剧进度。
+
+### MyEmby 会转码、上传我的影片或占用服务器 CPU 吗？
+
+不会。默认直连原片、由本机硬解，不请求服务器转码，也不需要 Emby Premiere；不上传任何内容，不收集遥测。只有在你打开 Emby 模式并登录后才会访问你的服务器，未登录不发出任何请求。
 
 ## 反馈问题与贡献代码
 

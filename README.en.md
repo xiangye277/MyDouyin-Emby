@@ -14,11 +14,13 @@
   <img src="docs/renren-icon.png" width="80" height="80" alt="MyRenren desktop mode icon">
   &nbsp;&nbsp;&nbsp;&nbsp;
   <img src="docs/tvbox-icon.png" width="80" height="80" alt="MyTV (TVBox) desktop mode icon">
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <img src="docs/emby-icon.png" width="80" height="80" alt="MyEmby own Emby library desktop mode icon">
 </p>
 
-# MyDouyin · MyHongguo · MyTikTok · MyBili · MyYouTube · MyRenren · MyTV
+# MyDouyin · MyHongguo · MyTikTok · MyBili · MyYouTube · MyRenren · MyTV · MyEmby
 
-**Open-source native 7-in-1 video desktop client (macOS / Windows)**
+**Open-source native video desktop client with seven platforms and your own Emby library (macOS / Windows)**
 
 **MyDouyin** is a lightweight native desktop application built with Go and [MyGo](https://github.com/egoist/mygo) for **macOS 13 Ventura or later (Apple Silicon / Intel)** and **Windows 10/11 (x64)**. It combines **MyDouyin** (Douyin), **MyHongguo** (Hongguo Short Dramas), **MyTikTok** (TikTok), **MyBili** (bilibili), **MyYouTube** (YouTube), **MyRenren** (Renren Video), and **MyTV** (TVBox subscriptions, OpenList / WebDAV drives, and live TV that you add yourself) inside one window without Electron, Android emulators, FFmpeg binaries, or Node/Deno/yt-dlp. Domestic platforms connect directly, and overseas platforms go through a separate proxy.
 
@@ -71,6 +73,7 @@ Watching multiple domestic and international video platforms on desktop usually 
 
 Click the top-left brand switcher pill, or press `Cmd+1` through `Cmd+7` on macOS (`Ctrl+1` through `Ctrl+7` on Windows), to switch directly among **MyDouyin**, **MyHongguo**, **MyTikTok**, **MyBili**, **MyYouTube**, **MyRenren**, and **MyTV**.
 
+- Positions 8 and 9 in the same pill are **MyFanqie** (novels, `Cmd+8`) and **MyEmby** (your own Emby library, `Cmd+9`); any mode you do not use can be hidden from the pill.
 - All seven modes share the Porcelain White and Pure Black grounds with dedicated brand icons, accent colors, window titles, floating navigation rails, and unified top-bar alignment across macOS and Windows.
 - The top of the floating left rail opens unified cross-mode **History** (`hub.json`) to resume any recent title in its source mode. Every mode's search dropdown shares recent searches (with single-item delete and clear all) and cross-source search across all seven modes.
 - A shared **Always on Top** pin button in the top-right bar works in every mode, highlights in the active mode's accent color, stays session-only, and toggles anytime (including web fullscreen) with `Cmd+Shift+T` (macOS) or `Ctrl+Shift+T` (Windows/Linux).
@@ -199,6 +202,25 @@ MyTV ships with no content. On first entry, open **片源管理 (Sources)** and 
 | **Drive QR sign-in** | When a drive spider in the subscription asks for a QR login, the code shows inside the app. If the subscription has a config site, **重新扫码 (Scan again)** opens that drive's login page on the config site and replays the video after you close the login window. |
 | **Optional Android source engine** | Android JAR and script sites (type 3) need the optional Android source engine. Plain subscriptions, drives, and live TV do not. Click **一键安装 (Install)** under **Settings → MyTV**, or **安装安卓源引擎** in the source notice. The package brings its own Java, so you install nothing else (about 110 MB on macOS and 210 MB on Windows, where it also carries Python, Node, and PHP runtimes). The engine runs as a separate process, is based on the GPL-3.0 [xiugou-tv](https://github.com/qfw66/xiugou-tv), and is not bundled with MyDouyin. To build it yourself, run `./scripts/build-tvbox-engine.sh` and enter the local `.zip` path under **手动配置 (Manual setup)**. The engine starts only when needed and exits with the app. On Windows it prefers `javaw.exe`, so no console window opens. |
 
+## MyEmby mode: connect your own Emby library
+
+A ninth mode that talks to your own Emby server inside the same window: browse, play, download, and read stats for your library. Playback is **direct play with local decoding** — it never asks the server to transcode, needs no Emby Premiere, and uploads nothing.
+
+| Area | What it does |
+| --- | --- |
+| **Editable home** | The front page is built from blocks (layout + data source): banner, wide cards, poster grid, two columns, timeline, and chart, fed by continue watching, recently added, top rated, favourites, recently played, genres, or recommendations |
+| **Banners** | The film's own transparent title art, with its shade baked into the same bitmap; dark ink is lifted so it reads on any backdrop, and a picture that is not cut out is replaced by set type instead of pasted over the poster |
+| **Detail page** | One TMDB call brings tagline, cast and crew, certificate, budget and revenue, trailer, recommendations, and stills; countries, languages, studios, and keywords are shown in Chinese, and broadcasters use their official logos |
+| **Playback** | `PlaybackInfo` with a full device profile, direct play first, bare MPEG-TS through a local virtual HLS, subtitles read out of the MKV container, danmaku, and a control bar that hides itself |
+| **Decoding** | System decoding by default (Media Foundation with a shared D3D11 texture, or AVFoundation); ffmpeg is an optional switch. The player's clock is read off the drawing thread |
+| **Downloads and stats** | Ranged, resumable downloads that play offline; a 在看 page with a weekday-by-hour heat map, genres, twelve weeks, daily totals, a month grid, and a trend |
+| **Discover** | Four shelves from your library plus a weekly anime feed from Rex's public sources |
+| **Providers** | TMDB, Douban, OpenSubtitles, 伪射手, Assrt, Trakt, TheIntroDB / IntroDB / PublicMetaDB, MoviePilot, and dandanplay v2, with a five-layer TMDB fallback that only fills gaps and never overwrites your server |
+
+Full guide (Chinese): [docs/emby/README.md](docs/emby/README.md) · rollout plan: [docs/emby/launch.md](docs/emby/launch.md) · design: [docs/emby/design.md](docs/emby/design.md)
+
+**Not included:** music, photos, live TV, playlists, search history; Anime4K, Dolby Vision profile 7, casting, picture-in-picture; embedded trailer playback; a subtitle picker or skip-intro UI.
+
 ## Measured performance and resource usage
 
 All figures come from measurements recorded in this repository (see [PERFORMANCE.md](PERFORMANCE.md) and [CHANGELOG.md](CHANGELOG.md)):
@@ -240,6 +262,8 @@ xattr -dr com.apple.quarantine /Applications/MyDouyin.app
 | Switch to MyYouTube mode | `Cmd+5` (macOS) / `Ctrl+5` (Windows) |
 | Switch to MyRenren mode | `Cmd+6` (macOS) / `Ctrl+6` (Windows) |
 | Switch to MyTV mode | `Cmd+7` (macOS) / `Ctrl+7` (Windows) |
+| Switch to MyFanqie mode | `Cmd+8` (macOS) / `Ctrl+8` (Windows) |
+| Switch to MyEmby mode | `Cmd+9` (macOS) / `Ctrl+9` (Windows) |
 | Toggle Always on Top (also works in web fullscreen) | `Cmd+Shift+T` (macOS) / `Ctrl+Shift+T` (Windows/Linux) |
 | Play or pause current video or episode | `Space` |
 | Previous or next video or episode | `Up` / `Down` or `W` / `S` |
