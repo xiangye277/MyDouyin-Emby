@@ -2239,6 +2239,7 @@ func (a *app) settingsModeSection(s *settingsUI, m appMode, isCurrent, collapsib
 			}
 			cardTitle := fmt.Sprintf("%s（%s）", pluginDisplayLabel(pm), pluginDisplayTitle(pm))
 			a.settingsModeCard(s, m, cardTitle, isCurrent, collapsible, func() {
+				a.pluginSetupRows(c, s.row, pm)
 				a.pluginAccountRow(c, pm, s.row)
 				if pm.ID == "dongpian" || pm.HasCapability(plugin.CapAISearch) {
 					s.row("AI 智能找片与多线路解析", "支持自然语言剧情搜索、竖屏短剧直播与官方 1080P/4K + 直连备份线路切换", nil)
@@ -2253,6 +2254,9 @@ func (a *app) settingsModeSection(s *settingsUI, m appMode, isCurrent, collapsib
 func (a *app) settingsChannelsBody(s *settingsUI, includeAccounts bool) {
 	c := s.c
 	a.modeSettings(c, s.group, s.row, s.seg)
+	// A plugin that declares a connection form gets the same fields here and in
+	// its 各模式专属 card: this page is where accounts are managed.
+	a.pluginSetupRowsEveryMode(c, s)
 	if includeAccounts {
 		s.group("平台账号总览", func() {
 			a.allAccountsRows(c, s.row)

@@ -37,6 +37,7 @@ type pluginHooks struct {
 	authStatus      resolvedHook
 	importCookie    resolvedHook
 	logout          resolvedHook
+	connect         resolvedHook
 }
 
 type compiledPlugin struct {
@@ -114,6 +115,7 @@ func resolveAllHooks(mod *moejs.Module) pluginHooks {
 		authStatus:      resolveOneHook(mod, "authStatus"),
 		importCookie:    resolveOneHook(mod, "importCookie"),
 		logout:          resolveOneHook(mod, "logout"),
+		connect:         resolveOneHook(mod, "connect"),
 	}
 }
 

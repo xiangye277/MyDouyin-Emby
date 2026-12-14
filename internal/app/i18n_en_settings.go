@@ -2,6 +2,18 @@ package app
 
 // enTextSettings: Settings, shortcuts, backup, update, companion, netproxy, and system diagnostics.
 var enTextSettings = map[string]string{
+	// plugin_setup_settings.go — the connection form a plugin declares
+	"%s连接":                    "%s connection",
+	"账号与密钥只在本机保存，密码类字段用系统加密后落盘": "Account and keys stay on this machine; password fields are sealed by the OS",
+	"正在连接服务器…":                "Connecting…",
+	"未连接":                     "Not connected",
+	"必填":                      "Required",
+	"已保存，留空则不变":              "Saved; leave empty to keep it",
+	"保存到本机并立即校验，成功了才会覆盖原来的登录": "Saved locally and checked right away; the current login is replaced only on success",
+	"插件没有加载，先在插件市场里安装":       "The plugin is not loaded; install it from the plugin market first",
+	"这个插件没有声明连接表单":           "This plugin declares no connection form",
+	"%s已连接":                   "%s connected",
+	"各模式连接与密钥":               "Connections and keys per mode",
 	// Douyin direct messages
 	"抖音私信桌面通知": "Douyin message notifications",
 	"未在前台查看该会话时，显示新消息预览和托盘未读提示": "Show message previews and a tray badge unless you're reading the conversation",

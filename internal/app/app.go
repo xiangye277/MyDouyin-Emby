@@ -730,6 +730,12 @@ type app struct {
 	pluginURLPulling    bool
 	pluginInstalling    map[string]bool
 	pluginVerifying     map[string]bool
+	pluginSetupDraft    map[string]map[string]string // settings card fields, per plugin
+	pluginSetupBoxes    map[string]*ui.Handle        // their focus handles
+	pluginSetupErr      map[string]string            // last connect error, per plugin
+	pluginSetupOK       map[string]string            // last connect success, per plugin
+	pluginSetupBusy     map[string]bool              // connect in flight, per plugin
+	pluginSetupSeeded   map[string]bool              // draft seeded from the stored form
 	guestSigner         guestLiveSigner
 
 	// MyTikTok's state (platform.go, tt_web.go).

@@ -33,7 +33,30 @@ const (
 	CapDanmaku    = "danmaku"
 	CapAISearch   = "ai_search"
 	CapCookieAuth = "cookie_auth"
+	CapSetup      = "setup"
 )
+
+// SetupField is one input the plugin's settings card renders. Kind is "text"
+// or "password"; a password field is sealed on disk and never written back.
+type SetupField struct {
+	Key         string `json:"key"`
+	Label       string `json:"label"`
+	Placeholder string `json:"placeholder,omitempty"`
+	Hint        string `json:"hint,omitempty"`
+	Kind        string `json:"kind,omitempty"`
+	Required    bool   `json:"required,omitempty"`
+}
+
+// SetupForm is the connection form a plugin declares in manifest.setup such as
+// server address, account, TMDB key or a danmaku source. The host renders it in
+// 设置 → 各模式专属 and hands the submitted values to the connect hook.
+type SetupForm struct {
+	Title       string       `json:"title,omitempty"`
+	Hint        string       `json:"hint,omitempty"`
+	SubmitLabel string       `json:"submitLabel,omitempty"`
+	SecretKeys  []string     `json:"secretKeys,omitempty"`
+	Fields      []SetupField `json:"fields,omitempty"`
+}
 
 // RuntimeConfig configures network and persistence paths for one plugin instance.
 type RuntimeConfig struct {
@@ -103,6 +126,8 @@ type Manifest struct {
 	AIExamplePrompts []string       `json:"aiExamplePrompts,omitempty"`
 	SearchHint       string         `json:"searchHint,omitempty"`
 	Open             OpenMatcher    `json:"open,omitempty"`
+	Setup            *SetupForm     `json:"setup,omitempty"`
+	SetupSecrets     []string       `json:"secretKeys,omitempty"`
 
 	Builtin   bool   `json:"builtin,omitempty"`
 	SourceDir string `json:"-"`
@@ -506,6 +531,16 @@ type Instance interface {
 	Logout(ctx context.Context) error
 	MediaClient() *http.Client
 	Close() error
+}
+
+// SetupHost is optionally implemented by Instance runtimes that carry a
+// connection form: SetupForm is what the settings card renders, SetupValues the
+// stored values (secrets decrypted), and Connect runs the plugin's connect hook
+// and persists what was submitted.
+type SetupHost interface {
+	SetupForm() SetupForm
+	SetupValues() map[string]string
+	Connect(ctx context.Context, values map[string]string) error
 }
 
 // DanmakuStreamer is optionally implemented by Instance runtimes that emit

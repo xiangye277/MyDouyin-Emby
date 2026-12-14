@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -67,6 +68,7 @@ type scriptInstance struct {
 	hist     *HistoryStore
 	compiled *compiledPlugin
 	net      *pluginNetHost
+	setup    *setupStore
 
 	kvMu sync.RWMutex
 	kv   map[string]string
@@ -86,6 +88,7 @@ func newScriptInstance(m Manifest, cfg RuntimeConfig, hist *HistoryStore, compil
 		manifest: m,
 		hist:     hist,
 		compiled: compiled,
+		setup:    newSetupStore(cfg.ProfileDir, m.ID, m.secretKeySet()),
 		kv:       map[string]string{},
 	}
 	netHost, err := newPluginNetHost(m, cfg, func(isAuth bool) {
@@ -115,6 +118,9 @@ func (s *scriptInstance) MediaClient() *http.Client {
 func (s *scriptInstance) Reconfigure(cfg RuntimeConfig) error {
 	if cfg.BaseURL == "" {
 		cfg.BaseURL = s.manifest.Network.BaseURL
+	}
+	if cfg.ProfileDir != "" && s.setup != nil && cfg.ProfileDir != s.setup.dir {
+		s.setup = newSetupStore(cfg.ProfileDir, s.manifest.ID, s.manifest.secretKeySet())
 	}
 	return s.net.applyConfig(cfg)
 }
@@ -360,6 +366,25 @@ func (s *scriptInstance) hostGlobals() map[string]any {
 				return moejs.Undefined(), err
 			}
 			s.kvSet(strings.Clone(key), strings.Clone(val))
+			return moejs.Undefined(), nil
+		}),
+		"setup": moejs.NativeFunc(func(r *moejs.Realm, _ moejs.Value, _ []moejs.Value) (moejs.Value, error) {
+			// The plugin may JSON.parse this string or read it as an object
+			// through FromGo failures; a string is the shape both accept.
+			raw, err := json.Marshal(s.setup.all())
+			if err != nil {
+				return moejs.Undefined(), err
+			}
+			return moejs.String(string(raw)), nil
+		}),
+		"setupSave": moejs.NativeFunc(func(r *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
+			values, err := jsSetupValues(r, args)
+			if err != nil {
+				return moejs.Undefined(), err
+			}
+			if err := s.setup.merge(values); err != nil {
+				return moejs.Undefined(), err
+			}
 			return moejs.Undefined(), nil
 		}),
 		"getCookieHeader": moejs.NativeFunc(func(r *moejs.Realm, _ moejs.Value, args []moejs.Value) (moejs.Value, error) {
@@ -910,4 +935,126 @@ func (s *scriptInstance) ImportCookie(raw string) error {
 
 func (s *scriptInstance) Logout(ctx context.Context) error {
 	return s.callHook(ctx, s.compiled.hooks.logout, nil, nil)
+}
+
+// jsSetupValues reads setupSave's argument: an object of string values, or the
+// same object as JSON text (what a plugin that kept a buffer sends back).
+func jsSetupValues(r *moejs.Realm, args []moejs.Value) (map[string]string, error) {
+	arg := moejs.Arg(args, 0)
+	if arg.IsNullish() {
+		return map[string]string{}, nil
+	}
+	if raw, err := jsArgToString(r, args, 0); err == nil {
+		text := strings.TrimSpace(raw)
+		if strings.HasPrefix(text, "{") {
+			var obj map[string]any
+			if err := json.Unmarshal([]byte(text), &obj); err == nil {
+				out := make(map[string]string, len(obj))
+				for k, v := range obj {
+					out[k] = fmt.Sprint(v)
+				}
+				return out, nil
+			}
+		}
+		if text != "" && !strings.HasPrefix(text, "[object") {
+			return nil, fmt.Errorf("plugin: setupSave expects an object, got %q", text)
+		}
+	}
+	decoded := r.ToGo(arg)
+	out := map[string]string{}
+	switch value := decoded.(type) {
+	case map[string]any:
+		for k, v := range value {
+			out[k] = fmt.Sprint(v)
+		}
+	case nil:
+		return out, nil
+	default:
+		return nil, errors.New("plugin: setupSave expects an object")
+	}
+	return out, nil
+}
+
+// SetupForm is the connection form declared in manifest.setup.
+func (s *scriptInstance) SetupForm() SetupForm {
+	if s.manifest.Setup == nil {
+		return SetupForm{}
+	}
+	form := *s.manifest.Setup
+	form.Fields = append([]SetupField(nil), s.manifest.Setup.Fields...)
+	return form
+}
+
+// SetupValues returns the stored form, secrets included, so the settings card
+// can say whether a token is already there.
+func (s *scriptInstance) SetupValues() map[string]string {
+	if s.setup == nil {
+		return map[string]string{}
+	}
+	return s.setup.all()
+}
+
+// SetupPublicValues is the same minus tokens and passwords, safe to prefill.
+func (s *scriptInstance) SetupPublicValues() map[string]string {
+	if s.setup == nil {
+		return map[string]string{}
+	}
+	return s.setup.public()
+}
+
+// Connect validates the required fields, runs the plugin's connect hook with
+// everything the form holds, and only then writes the submitted values: a
+// failed login leaves the profile as it was.
+func (s *scriptInstance) Connect(ctx context.Context, values map[string]string) error {
+	if s.setup == nil {
+		return errors.New("plugin: setup is not configured for this instance")
+	}
+	merged := s.setup.all()
+	for k, v := range values {
+		merged[k] = v
+	}
+	form := s.SetupForm()
+	var missing []string
+	for _, field := range form.Fields {
+		if !field.Required {
+			continue
+		}
+		if strings.TrimSpace(merged[field.Key]) == "" {
+			label := strings.TrimSpace(field.Label)
+			if label == "" {
+				label = field.Key
+			}
+			missing = append(missing, label)
+		}
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("请填写%s", strings.Join(missing, "、"))
+	}
+	if !s.compiled.hooks.connect.ok {
+		return ErrUnsupported
+	}
+	payload, err := json.Marshal(merged)
+	if err != nil {
+		return err
+	}
+	if err := s.callHook(ctx, s.compiled.hooks.connect, func(rt *moejs.Runtime) ([]moejs.Value, error) {
+		obj, perr := rt.ParseJSONString(string(payload))
+		if perr != nil {
+			return nil, perr
+		}
+		return []moejs.Value{obj}, nil
+	}, nil); err != nil {
+		return err
+	}
+	// Only the fields that are safe to keep in the clear are written here: a
+	// password or an API key typed into the form is handed to the plugin, which
+	// trades it for a session and reports that back through host.setupSave.
+	keep := make(map[string]string, len(values))
+	for key, value := range values {
+		if s.setup.isSecret(key) {
+			continue
+		}
+		keep[key] = value
+	}
+	return s.setup.merge(keep)
 }

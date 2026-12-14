@@ -423,6 +423,39 @@ func (r *Registry) Open(id string) (Instance, error) {
 	return inst, nil
 }
 
+// SetupSnapshot returns a plugin's connection form plus the stored values that
+// are safe to show (no tokens, no passwords) so the settings card can prefill
+// its fields without constructing an instance.
+func (r *Registry) SetupSnapshot(id string) (SetupForm, map[string]string, bool) {
+	id = strings.TrimSpace(id)
+	r.mu.Lock()
+	entry, ok := r.entries[id]
+	loaded := r.loaded[id]
+	r.mu.Unlock()
+	if !ok || !entry.manifest.HasSetup() {
+		return SetupForm{}, nil, false
+	}
+	form := *entry.manifest.Setup
+	form.Fields = append([]SetupField(nil), entry.manifest.Setup.Fields...)
+	values := map[string]string{}
+	if host, ok := loaded.(SetupHost); ok {
+		for k, v := range host.SetupValues() {
+			if entry.manifest.isSecretKey(k) {
+				continue
+			}
+			values[k] = v
+		}
+		return form, values, true
+	}
+	if dir := strings.TrimSpace(r.opts.ProfileDir); dir != "" {
+		store := newSetupStore(dir, entry.manifest.ID, entry.manifest.secretKeySet())
+		for k, v := range store.public() {
+			values[k] = v
+		}
+	}
+	return form, values, true
+}
+
 func (r *Registry) Loaded(id string) Instance {
 	r.mu.Lock()
 	defer r.mu.Unlock()
