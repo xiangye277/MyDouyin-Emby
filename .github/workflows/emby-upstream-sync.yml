@@ -132,3 +132,133 @@ jobs:
           fi
           git push origin HEAD:main
           echo "Pushed: $(git log --oneline ${MAIN_BEFORE}..HEAD | tr '\n' '; ')"
+
+  status:
+    needs: sync
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout latest maintenance main
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Node for failure webhook
+        if: needs.sync.result != 'success'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Write status file, run summary and failure notification
+        shell: bash
+        env:
+          SYNC_RESULT: ${{ needs.sync.result }}
+          TRIGGER: ${{ github.event_name }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          START_SHA: ${{ github.sha }}
+          WEBHOOK_URL: ${{ secrets.EMBY_SYNC_WEBHOOK_URL }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin main
+          git checkout -B main origin/main
+          NOW="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+          UPSTREAM_SHA="$(sed -n 's/^| 上游 `main` | \[`\([0-9a-f]*\)`\].*/\1/p' UPSTREAM_EMBY_LOG.md | head -1 || true)"
+          PLUGIN_VERSION="$(sed -n 's/^| 当前插件版本 | `\([^`]*\)` |.*/\1/p' UPSTREAM_EMBY_LOG.md | head -1 || true)"
+          HEAD_SHA="$(git rev-parse --short HEAD)"
+          if [ "$SYNC_RESULT" = "success" ]; then
+            RESULT_TEXT="✅ success"
+          else
+            RESULT_TEXT="❌ ${SYNC_RESULT}"
+          fi
+          if [ "$(git rev-parse HEAD)" = "$START_SHA" ]; then
+            MAIN_CHANGE="否（main 未变化）"
+          else
+            MAIN_CHANGE="是（当前 HEAD ${HEAD_SHA}）"
+          fi
+          cat > AUTOMATION_STATUS.md <<EOF
+          # MyEmby 自动化运行状态
+
+          > 本文件由 GitHub Actions 工作流 \`Emby upstream sync & records\` 的 \`status\` job 自动生成，请勿手工编辑；每次运行（成功或失败）都会刷新。完整步骤日志见运行链接。
+
+          | 项目 | 值 |
+          | --- | --- |
+          | 最近运行时间（UTC） | ${NOW} |
+          | 同步任务结果 | ${RESULT_TEXT} |
+          | 触发方式 | \`${TRIGGER}\` |
+          | 运行链接 | [Actions run](${RUN_URL}) |
+          | 本次运行前 main | \`${START_SHA:0:8}\` |
+          | 当前 main | \`${HEAD_SHA}\` |
+          | 同步任务是否产生维护提交 | ${MAIN_CHANGE} |
+          | 已记录上游 main | \`${UPSTREAM_SHA:-—}\` |
+          | 已记录插件版本 | \`${PLUGIN_VERSION:-—}\` |
+          | 自动记录文件 | [UPSTREAM_EMBY_LOG.md](UPSTREAM_EMBY_LOG.md) |
+          | 人工维护记录 | [EMBY_CHANGELOG.md](EMBY_CHANGELOG.md) |
+          EOF
+          if [ "$SYNC_RESULT" = "success" ]; then
+            cat >> "$GITHUB_STEP_SUMMARY" <<EOF
+          ## Emby upstream sync ✅ success
+
+          - 触发：\`${TRIGGER}\`
+          - 运行时间（UTC）：${NOW}
+          - 运行链接：[Actions run](${RUN_URL})
+          - 运行前 main：\`${START_SHA:0:8}\` → 当前 main：\`${HEAD_SHA}\`
+          - 同步任务是否产生维护提交：${MAIN_CHANGE}
+          - 已记录上游 main：\`${UPSTREAM_SHA:-—}\`；插件版本：\`${PLUGIN_VERSION:-—}\`
+          - 状态文件：[AUTOMATION_STATUS.md](AUTOMATION_STATUS.md)
+
+          EOF
+          else
+            cat >> "$GITHUB_STEP_SUMMARY" <<EOF
+          ## Emby upstream sync ❌ ${SYNC_RESULT}
+
+          - 触发：\`${TRIGGER}\`
+          - 运行时间（UTC）：${NOW}
+          - 运行链接：[Actions run](${RUN_URL})
+          - 当前 main：\`${HEAD_SHA}\`（运行前 \`${START_SHA:0:8}\`）；**同步失败时不会合入失败的上游代码，main 仅保留本次状态文件更新**
+          - 请打开运行链接查看失败步骤与冲突或测试日志
+          - 状态文件：[AUTOMATION_STATUS.md](AUTOMATION_STATUS.md)
+
+          EOF
+          fi
+          git add AUTOMATION_STATUS.md
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(emby): update automation status"
+            PUSHED=false
+            for attempt in 1 2 3; do
+              git fetch origin main
+              if ! git rebase origin/main >/dev/null 2>&1; then
+                git rebase --abort || true
+                sleep 3
+                continue
+              fi
+              if git push origin HEAD:main; then
+                PUSHED=true
+                break
+              fi
+              sleep 3
+            done
+            if [ "$PUSHED" != "true" ]; then
+              echo "::warning::Could not push AUTOMATION_STATUS.md after 3 attempts."
+            fi
+          fi
+          if [ "$SYNC_RESULT" != "success" ]; then
+            echo "::error::Emby upstream sync failed (${SYNC_RESULT})."
+            if [ -n "${WEBHOOK_URL:-}" ]; then
+              node - <<'JS' > /tmp/emby_sync_webhook.json
+          const url = process.env.RUN_URL;
+          const res = process.env.SYNC_RESULT;
+          const trigger = process.env.TRIGGER;
+          const text = `Emby upstream sync ${res} (${trigger}): ${url}`;
+          console.log(JSON.stringify({ text, content: text, repository: process.env.GITHUB_REPOSITORY, result: res, trigger, run_url: url }));
+          JS
+              if ! curl -fsS -X POST -H "Content-Type: application/json" --data-binary @/tmp/emby_sync_webhook.json "$WEBHOOK_URL"; then
+                echo "::warning::Failure webhook request failed."
+              fi
+            else
+              echo "::warning::EMBY_SYNC_WEBHOOK_URL secret is not configured; failure is visible in the Actions run and job summary."
+            fi
+          fi

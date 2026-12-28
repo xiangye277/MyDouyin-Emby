@@ -228,6 +228,8 @@ go vet ./internal/plugin
 
 上游同步与 Emby 记录刷新全部由 **GitHub Actions 在云端** 完成，不依赖本地电脑、本地常驻脚本或本机 Git 凭据。
 
+运行状态：[![Emby upstream sync](https://github.com/xiangye277/MyDouyin-Emby/actions/workflows/emby-upstream-sync.yml/badge.svg?branch=main)](https://github.com/xiangye277/MyDouyin-Emby/actions/workflows/emby-upstream-sync.yml)
+
 | 项目 | 说明 |
 | --- | --- |
 | 工作流 | [emby-upstream-sync.yml](.github/workflows/emby-upstream-sync.yml)（`Emby upstream sync & records`） |
@@ -237,6 +239,9 @@ go vet ./internal/plugin
 | 提交身份 | `github-actions[bot]`，自动提交并推送到本仓库 `main` |
 | 自动生成文件 | [UPSTREAM_EMBY_LOG.md](UPSTREAM_EMBY_LOG.md)（由 [update_emby_records.mjs](.github/scripts/update_emby_records.mjs) 生成，请勿手改） |
 | 人工维护内容 | [EMBY_CHANGELOG.md](EMBY_CHANGELOG.md)、README、Emby 源码加固等不会被自动化覆盖 |
+| 运行摘要 | 每次运行写入 GitHub `GITHUB_STEP_SUMMARY`：触发方式、时间、结果、main 前后 SHA、上游记录版本与运行链接 |
+| 运行状态文件 | [AUTOMATION_STATUS.md](AUTOMATION_STATUS.md)：独立的 `status` job 在每次运行（成功或失败）后刷新，记录最近运行结果与链接 |
+| 失败通知 | 工作流失败时由 GitHub Actions 通知；另支持可选 Webhook（仓库 Secret `EMBY_SYNC_WEBHOOK_URL`），收到含 `text` / `content` / `result` / `run_url` 的 JSON |
 
 自动化流程：
 
@@ -245,6 +250,7 @@ go vet ./internal/plugin
 3. 运行 [update_emby_records.mjs](.github/scripts/update_emby_records.mjs) 刷新 `UPSTREAM_EMBY_LOG.md`：上游插件版本历史、主线提交、目录外 Emby 相关提交、相关 PR/issue 状态与上游 CHANGELOG 命中；内容无变化时不产生新提交。
 4. 若同步涉及代码或资源变化（`go.mod`、`go.sum`、`internal/`、`ios/`、`android/`、`tv/`、`resources/`、`cmd/`），先运行 `go test -short ./internal/plugin -count=1` 与 `go vet ./internal/plugin`，通过后才推送。
 5. 推送前确认远端 `main` 仍等于本次运行开始时的提交，再普通快进推送 `git push origin HEAD:main`；如期间有维护提交进入 `main`，本次不推送，等待下一轮。
+6. 无论同步成功或失败，`status` job 都会刷新 `AUTOMATION_STATUS.md` 并写入运行摘要；失败时不会合入失败的上游代码，只更新状态文件（如可推送）并发送可选 Webhook 通知。
 
 需要立即同步时，在 GitHub Actions 页面手动触发，或执行：
 
