@@ -1,211 +1,217 @@
 <div align="center">
 
-<p>
-  <img src="docs/douyin-icon.png" width="56" height="56" alt="MyDouyin 抖音图标">
-  &nbsp;
-  <img src="docs/hongguo-icon.png" width="56" height="56" alt="MyHongguo 红果短剧图标">
-  &nbsp;
-  <img src="docs/tiktok-icon.png" width="56" height="56" alt="MyTikTok 图标">
-  &nbsp;
-  <img src="docs/bilibili-icon.png" width="56" height="56" alt="MyBili 哔哩哔哩图标">
-  &nbsp;
-  <img src="docs/youtube-icon.png" width="56" height="56" alt="MyYouTube 图标">
-  &nbsp;
-  <img src="docs/renren-icon.png" width="56" height="56" alt="MyRenren 人人视频图标">
-  &nbsp;
-  <img src="docs/tvbox-icon.png" width="56" height="56" alt="MyTV 影视图标">
-  &nbsp;
-  <img src="docs/fanqie-icon.png" width="56" height="56" alt="MyFanqie 番茄小说图标">
-  &nbsp;
-  <img src="docs/live-icon.png" width="56" height="56" alt="MyLive 聚合直播图标">
-  &nbsp;
-  <img src="docs/ximalaya-icon.png" width="56" height="56" alt="MyXimalaya 喜马拉雅图标">
-</p>
+<img src="internal/plugin/builtin/emby/icon.png" width="112" height="112" alt="MyEmby 图标">
 
-# MyDouyin
+# MyEmby
 
-**开源原生十合一视频、直播、小说与有声书多端客户端（macOS / Windows / Linux / Android / Android TV / iOS / Docker Web 与伴侣）**
+**MyDouyin 的原生 Emby 客户端插件**
 
-**简体中文** · [English](README.en.md)
+把自建 Emby 媒体库接进 MyDouyin 的原生窗口：同步媒体库、原片直连优先播放、选择字幕与音轨、匹配弹幕，并按需用 TMDB 补全缺失的元数据。
 
-[![桌面端最新版](https://img.shields.io/github/v/release/margbug01/MyDouyin?style=flat-square&label=%E6%A1%8C%E9%9D%A2%E7%AB%AF&color=fe2c55)](https://github.com/margbug01/MyDouyin/releases/latest) [![移动端最新版 APK / IPA](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fmydouyin.pages.dev%2Fmydouyin%2Fmobile-latest.json&query=%24.version&label=Android%20%2F%20iOS&style=flat-square&color=3ddc84)](https://github.com/margbug01/MyDouyin/releases/tag/mobile-latest) [![iOS 未签名 IPA](https://img.shields.io/badge/iOS%2017%2B-%E6%9C%AA%E7%AD%BE%E5%90%8D%20IPA-111111?style=flat-square&logo=apple&logoColor=white)](https://github.com/margbug01/MyDouyin/releases/tag/mobile-latest) [![macOS 13+ Apple Silicon | Intel](https://img.shields.io/badge/macOS%2013%2B-Apple%20Silicon%20%7C%20Intel-111111?style=flat-square&logo=apple&logoColor=white)](https://github.com/margbug01/MyDouyin/releases/latest) [![Windows 10/11 x64 | ARM64](https://img.shields.io/badge/Windows-10%20%7C%2011%20x64%20%7C%20ARM64-0078d4?style=flat-square)](https://github.com/margbug01/MyDouyin/releases/latest) ![Go + MyGo](https://img.shields.io/badge/Go-MyGo%20Native-00add8?style=flat-square&logo=go&logoColor=white) [![Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-2563eb?style=flat-square)](LICENSE)
-
-[![Docker 伴侣最新版](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fmydouyin.pages.dev%2Fmydouyin%2Fcompanion-latest.json&query=%24.version&label=Docker%20Companion&style=flat-square&color=2496ed)](docker-compose.yml) [![Docker Web 最新版](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fmydouyin.pages.dev%2Fmydouyin%2Fupdate-linux-amd64.json&query=%24.version&label=Docker%20Web&style=flat-square&color=2496ed)](docker-compose.web.yml)
-
-[![Listed on Awesome MyGo](https://awesomemygo.dev/badge.svg)](https://awesomemygo.dev/apps/mydouyin)
-
-**[下载桌面端](https://github.com/margbug01/MyDouyin/releases/latest)** · **[下载 Android APK / iOS IPA](https://github.com/margbug01/MyDouyin/releases/tag/mobile-latest)** · **[官网加速下载](https://mydouyin.pages.dev/#install)** · **[爱发电赞助](https://afdian.com/a/margbug01)**<br>
-[端侧兼容矩阵](#端侧与平台兼容矩阵) · [模式目录与详细文档](#内置模式与插件导航目录) · [安装与部署](#快速下载与安装) · [全局特性](#全局能力与快捷键概览) · [性能实测](#性能与资源占用亮点) · [更新日志](CHANGELOG.md) · [路线图](ROADMAP.md)
-
-<br>
-
-<img src="docs/screenshots/hero.webp" width="860" alt="MyDouyin 引力场首页截图，展示极净瓷白浅色与纯黑黑洞深色双主题及左侧悬浮导航栏">
+简体中文 · [上游 MyDouyin](https://github.com/margbug01/MyDouyin) · [插件源码](internal/plugin/builtin/emby/plugin.ts) · [问题反馈](https://github.com/margbug01/MyDouyin/issues/new/choose)
 
 </div>
 
-MyDouyin 基于 Go 与 [MyGo](https://github.com/egoist/mygo) 构建，在一个轻量原生窗口内集成 **抖音、红果短剧、TikTok、哔哩哔哩、YouTube、人人视频、TVBox 影视、番茄小说、四平台聚合直播、喜马拉雅** 十种模式与按需扩展的 **插件市场**。无需 Electron、安卓模拟器、FFmpeg 或 Node / Deno / yt-dlp，视频直走系统硬件解码管线，国内平台直连与海外代理自动隔离。
-
-> [!IMPORTANT]
-> MyDouyin 是个人开源项目，与抖音、红果短剧、番茄小说、TikTok、字节跳动、哔哩哔哩、YouTube / Google、人人视频、虎牙直播、斗鱼直播及喜马拉雅没有任何官方关联。所有数据仅存于本地，零遥测收集；请仅使用个人账号并遵守对应平台条款。
->
-> MyTV 模式不内置、不提供也不推荐任何片源；MyFanqie 模式仅直读免费章节，不绕过任何付费鉴权。自定义书源、订阅源与第三方插件均由用户自行配置，请自行确认其合法性。
+> [!NOTE]
+> 本仓库 `xiangye277/MyDouyin-Emby` 是用于维护 **MyEmby** 插件的 fork。宿主应用 MyDouyin 的主体功能、其他模式与发布说明以上游 [margbug01/MyDouyin](https://github.com/margbug01/MyDouyin) 为准；本仓库的 `main` 跟随上游并保留 Emby 插件加固。
 
 ---
 
-## 端侧与平台兼容矩阵
+## 插件简介
 
-| 端侧 / 平台 | 架构与系统要求 | 界面与解码管线 | 详细说明 |
-| --- | --- | --- | --- |
-| **Windows 桌面端** | Windows 10 / 11（`x64` / `ARM64`） | Media Foundation + D3D11 硬解（无 FFmpeg），支持 D3D11 软件兼容渲染模式与后台 0% GPU 省电 | [全局与诊断](guides/global-and-shortcuts.md) |
-| **macOS 桌面端** | macOS 13 Ventura 及以上（`Apple Silicon` / `Intel`） | AVFoundation 原生零写盘硬解（1080p 约 65 MB），支持应用内签名增量更新 | [全局与 FAQ](guides/global-and-shortcuts.md) |
-| **Linux 桌面端** | `x86_64` 发行版包或源码编译（实验性） | MyGo（OpenGL）+ GStreamer（VA-API / NVDEC）+ WebKitGTK 4.1 | [Linux 源码构建](guides/global-and-shortcuts.md#五linux-从源码编译与运行实验性) |
-| **Android 手机与平板** | Android 6.0+（`arm64-v8a` / `armeabi-v7a` / `universal`） | 触屏沉浸式透明状态栏全屏播放、手势切台、独立触屏排版与定时关闭 | [Android 端指南](guides/android-tv-and-companion.md) |
-| **Android TV** | 标准版 Android 6.0+ 与独立老电视版 **Android 5.1（API 22+）** | 遥控器 D-pad 界面、四栏设置与平台显隐管理、飞鼠进度条、定时关闭与自更新 | [下载 APK](https://github.com/margbug01/MyDouyin/releases/tag/mobile-latest) · [Android TV 指南](guides/android-tv-and-companion.md) |
-| **iOS / iPadOS（侧载）** | iOS / iPadOS 15.0+（`arm64` 未签名 `.ipa`） | 原生 UIKit + AVFoundation 硬件解码、共享 Go 内核、支持 TrollStore / SideStore / AltStore / Sideloadly 侧载 | [下载 IPA](https://github.com/margbug01/MyDouyin/releases/tag/mobile-latest) |
-| **Docker Web 浏览器客户端** | `linux/amd64` / `linux/arm64`（`mydouyin-web`） | 浏览器直接看片、读小说，多台设备共用登录与历史（`8080`） | [Web 部署指南](deploy/web.md) |
-| **无头 Linux / Docker 伴侣** | `linux/amd64` / `linux/arm64`（`mydouyin-companion`） | 零 GUI 静态 Go 服务 + 内置 JRE 21（TVBox T3 引擎）+ 独立鉴权暗色 WebUI（`43221`） | [伴侣与 Docker 指南](guides/android-tv-and-companion.md#四桌面客厅伴侣与无头-linux--docker-伴侣服务端) · [NAS 部署](deploy/README.md) |
+MyEmby 是 MyDouyin 内置的 Emby 客户端插件，插件标识 `emby`，显示名称 **MyEmby**（别名 `emby` / `myemby`），分组为影视模式，当前版本 `0.1.6`。
 
----
+它不是独立应用，也不是另装一个 Emby 客户端：插件在 MyDouyin 的插件运行时中直接调用 Emby HTTP API，复用宿主的原生播放器、字幕、弹幕、详情页与设置页。播放以**原片直连优先**，在需要时回退到服务端 HLS 转码（1080p / 720p），并支持切换音轨与字幕。
 
-## 内置模式与插件导航目录
+## 功能特性
 
-桌面端将十种内置模式归并为六大分类组（`⌘1`–`⌘6` 或 `Ctrl+1`–`Ctrl+6`，同组再按切子模式），未进入的模式按需懒加载、零后台请求。点击右侧链接查看各模式完整功能、快捷键与排查指南：
+### 连接与认证
 
-| 分组快捷键 | 模式 | 核心能力摘要 | 详细指南 |
-| --- | --- | --- | --- |
-| `⌘1` / `Ctrl+1` | **抖音（MyDouyin）** | 引力场首页、1080p 硬解、7 档画面缩放裁切、章节清单与预览、长简介展开、自定义侧栏、双击空格点赞、直播与带图评论 | [抖音 / TikTok 指南](guides/douyin-tiktok.md) |
-| `⌘1` / `Ctrl+1` | **TikTok（MyTikTok）** | For You / 关注 / 直播、WebVTT 多语言字幕自动译中、文案翻译、Windows DPAPI 加密会话与海外代理隔离 | [抖音 / TikTok 指南](guides/douyin-tiktok.md#tiktok-模式mytiktok) |
-| `⌘2` / `Ctrl+2` | **红果短剧（MyHongguo）** | 免登录看真人短剧与漫剧、双星引力场、流式 CENC 解密、播完自动连下一季、番茄原著与同原著改编清单、上新筛选 | [红果短剧指南](guides/hongguo.md) |
-| `⌘3` / `Ctrl+3` | **哔哩哔哩（MyBili）** | 个性化 App / 网页双推荐源、多账号借用大会员 4K 流、海外多 CDN DASH 加速、纯 Go 批量下载、收藏夹批量管理、分段弹幕与三标签登录 | [哔哩哔哩指南](guides/bilibili.md) |
-| `⌘3` / `Ctrl+3` | **YouTube（MyYouTube）** | 纯 Go SABR 硬解（无 Node / yt-dlp）、多语言原声音轨切换、中英双语字幕、章节抽屉与 YouTube TV 一键 OAuth2 登录 | [YouTube / 人人指南](guides/youtube-renren.md) |
-| `⌘4` / `Ctrl+4` | **人人视频（MyRenren）** | 美剧 / 韩剧 / 日剧 / 电影 / 动漫纯 Go 直连、阿里云 CDN 容灾、全部/精选弹幕跳转与短信 / 扫码 / 网页三方式登录 | [YouTube / 人人指南](guides/youtube-renren.md#人人视频模式myrenren) |
-| `⌘4` / `Ctrl+4` | **影视（MyTV / TVBox）** | TVBox 订阅（FongMi / 摸鱼源 / alist-tvbox）、免引擎的纯 JS 源、OpenList / WebDAV 网盘、纯 Go MKV 多音轨与内嵌字幕、M3U 直播、DLNA 投屏与可选 T3 引擎 | [MyTV 影视指南](guides/mytv-tvbox.md) |
-| `⌘5` / `Ctrl+5` | **聚合直播（MyLive）** | 虎牙 / 斗鱼 / B 站 / 抖音四平台纯 Go 直连、`1x1` 到 `2x2` 五种多宫格布局、主画面互换、300% 音量增益、实时弹幕与小窗轮切 | [聚合直播指南](guides/mylive.md) |
-| `⌘6` / `Ctrl+6` | **番茄小说（MyFanqie）** | 免登录直读免费章节、段评/章评/书评同步、50–2000 字/分自动阅读、云书架与进度自动推进、离线/OpenAI 听书、分栏伴读与自定义书源 | [番茄 / 喜马拉雅指南](guides/fanqie-ximalaya.md) |
-| `⌘6` / `Ctrl+6` | **喜马拉雅（MyXimalaya）** | 有声书与播客、文稿抽屉、`nyx` 云端历史跨端续播、切去读小说时底部迷你条后台常驻播放、极速版收听时长解锁 | [番茄 / 喜马拉雅指南](guides/fanqie-ximalaya.md#喜马拉雅模式myximalaya) |
-| 按清单归组 | **插件市场 / 懂片帝（Dongpian）** | 纯 Go `moejs` TypeScript 插件运行时按需安装与更新；首批上线懂片帝插件，支持秒开切线与毫秒级全量弹幕 | [插件生态与懂片帝指南](guides/plugins.md) |
-| 按清单归组 | **小红书（MyXHS，插件）** | 小红书图文与视频笔记：推荐/频道信息流、搜索筛选、图文图集、视频多码率播放、扫码登录与 Cookie 导入 | [插件生态与懂片帝指南](guides/plugins.md#小红书-myxhs-插件) |
-| 按清单归组 | **知乎（MyZhihu，插件）** | 知乎热榜、问答多回答阅读、专栏长文、想法图集与知乎视频：免登录热榜、高清插图、MP4 播放、评论互动与扫码/Cookie 登录 | [插件生态与懂片帝指南](guides/plugins.md#知乎-myzhihu-插件) |
+- **服务器地址**：支持局域网 IP、Tailscale、公网域名、`http://` / `https://`，以及反向代理子路径；自动探测 `/emby` 前缀与根路径，也兼容直接以 `/emby` 结尾的地址。
+- **两种认证方式**：
+  - **账号密码登录**：使用 Emby 用户名与密码换取 Token。
+  - **API 密钥直连**：填写 Emby API Key；可绑定指定用户 ID 或用户名，留空时自动选择可用的管理员或首个可用用户。
+- **测试后保存**：点击「测试并保存连接」会依次验证服务器可达性、凭证有效性与媒体库读取权限，全部成功后才写入当前连接与凭证；失败不会破坏已有连接。
+- **凭证隔离**：密码与 API 密钥保存在宿主的安全存储中，不写入明文配置；只发送给录入该凭证的服务器 origin，切换服务器地址时会丢弃为其他 origin 暂存的草稿凭证。
+- **稳定设备标识**：首次使用时生成随机 DeviceId 并持久化，同一安装内复用。
 
----
+### 媒体库与首页
 
-## 快速下载与安装
+- **媒体库同步与显示控制**：登录后同步服务器媒体库列表，可在设置页逐个开启或隐藏；媒体库频道按电影、剧集、动漫、合集、音乐等类型展示。
+- **频道**：首页、每个已启用的媒体库、我的收藏、合集（BoxSet）。
+- **首页三行**：
+  - 「继续观看」：来自 Emby 的续播列表（`Items/Resume`）。
+  - 「接下来播放」：来自 Emby 的 `Shows/NextUp`。
+  - 「最近添加」：按媒体库读取 `Items/Latest`。
+- **媒体库筛选**：支持排序（最近添加 / 上映日期 / 评分最高 / 名称 A-Z / 随机发现）、观看状态（全部 / 未观看 / 观看中 / 已观看 / 已收藏）、按类型和年份筛选，以及分页加载。
 
-> [!TIP]
-> **双端独立发布**：桌面端与移动端各自独立发版，安装与校验文件（`SHA256SUMS`）同步分发在 GitHub Releases（`https://mydouyin.pages.dev/mydouyin/` 会跳转过去）、[官网下载页](https://mydouyin.pages.dev/#install) 与 GitHub Releases：
-> - **桌面端（macOS / Windows / Linux）与 Linux 伴侣**：前往 **[GitHub 桌面端最新版（`releases/latest`）](https://github.com/margbug01/MyDouyin/releases/latest)**
-> - **移动端（Android 手机 / 平板 / TV `.apk` 与 iOS `.ipa`）**：前往 **[GitHub 移动端最新版（`mobile-latest`）](https://github.com/margbug01/MyDouyin/releases/tag/mobile-latest)**
-> - **应用里更新一直失败**（桌面端 0.3.32、移动端 0.4.11 及更早，网络连不上 GitHub 时）：在 [官网下载页](https://mydouyin.pages.dev/#install) 选一条国内加速线路，下载后覆盖安装一次，设置和登录都会保留。之后的版本会自动换线路，也可以在设置的「更新线路」里自己选。
+### 浏览、搜索与详情
 
-### 1. 桌面端（macOS / Windows / Linux）
+- **搜索**：按关键词跨媒体库搜索电影、剧集、合集与单集；顶栏输入联想使用 `Search/Hints`，返回类型、年份与所属剧集信息。
+- **详情页**：展示海报/背景图、标题、简介、评分、年份、类型与演职员；剧集支持按季展开并列出全部集数，合集可查看内部条目，并提供相似/相关条目。
+- **标签跳转**：类型、演员、导演等标签可继续搜索或按人员筛选。
+- **交互操作**：收藏/取消收藏（`FavoriteItems`）、标记已看/未看（`PlayedItems`）。
 
-- **macOS（需 13 Ventura 及以上）**：下载 `mydouyin-<版本>-arm64.dmg`（Apple Silicon）或 `amd64.dmg`（Intel），拖入 `/Applications`。首次打开未公证包时在「系统设置 › 隐私与安全性」点「仍要打开」，或执行：
+### 播放、字幕与音轨
+
+- **播放协商**：调用 `POST /Items/{Id}/PlaybackInfo`，携带 Video / Audio / Subtitle 的 DeviceProfile；无可用片源时明确报错。
+- **线路生成**：
+  - 媒体源支持直连时生成原片直连线路（`/Videos/{Id}/stream.{container}?Static=true…`）。
+  - 为主片源及不支持直连的片源生成服务端 HLS 转码回退线路：1080p 与 720p；若服务器返回 `TranscodingUrl` 会优先复用。
+  - 可在多条线路中切换，也可按音频流索引切换到对应转码音轨。
+- **播放策略**：「原片直连优先」（默认）或「转码兼容优先」，只影响线路优先级，不会隐藏其他可用线路。
+- **码率偏好**：可选原画、40 Mbps、20 Mbps、8 Mbps、4 Mbps，用于播放协商的最大流码率与转码档位上限。
+- **字幕**：读取媒体源的字幕流并生成字幕地址，按默认字幕语言自动选中；支持简体中文、繁体中文、英语或关闭。
+- **音轨**：按默认音轨语言选择音轨（中文 / 原声 / 日语 / 英语），并支持在多音轨媒体源中切换。
+- **进度上报**：播放开始、暂停/时间更新与停止会上报 `Sessions/Playing`、`Progress`、`Stopped`；停止时进度达到 92% 及以上会自动标记为已看。
+
+### 弹幕与 TMDB 增强
+
+- **弹幕匹配**：默认启用，默认使用弹弹play（`https://api.dandanplay.net`）；也可配置自建 `danmu_api` 地址（兼容弹弹play v2 接口）。可随时在设置里关闭。
+- **TMDB 元数据补全**：可选的 TMDB v3 API Key。只有当 Emby 条目缺少背景图、简介、演职员或评分时，才请求 TMDB 补全覆盖缺失字段；不覆盖 Emby 已提供的内容。未填写 Key 时不发起 TMDB 请求。
+
+### 隐私与网络
+
+- 不包含遥测；媒体库、观看进度与设置保存在你的 Emby 服务器及宿主本地存储中。
+- 插件通过 MyDouyin 的插件运行时访问网络，使用系统代理策略；只访问你配置的 Emby 服务器，以及你启用/配置的弹幕与 TMDB 服务。
+- 已知第三方主机：`api.dandanplay.net`（弹幕）、`api.themoviedb.org` 与 `image.tmdb.org`（TMDB）；自定义弹幕源或其他地址需要由宿主 origin 授权流程放行。
+
+## 兼容客户端名（默认关闭）
+
+某些 Emby 服主会按客户端名称限制接入。开启此开关前请先确认服务器规则，部分严格风控的服务器可能因此对账号产生影响。
+
+- **默认关闭**：请求头保持 `Client="MyDouyin"`、`Device="MyDouyin"`，并使用稳定的 DeviceId 与当前插件版本。
+- **遇到 403 `CLIENT_BLOCKED`**：
+  - 关闭时不会自动改报，也不会重试或悄悄记住；会抛出 `ClientBlockedError`，提示「该 Emby 服务器拦截了客户端名「MyDouyin」（HTTP 403 CLIENT_BLOCKED），可按需到 MyEmby 设置中手动开启「兼容客户端名」后重试」。
+  - 开启后所有 Emby API 请求与交给播放器的响应头统一使用 `Client="Emby for Android"`；如果该名称也被拦截，会提示兼容客户端名同样被拦截并建议联系服务器管理员。
+- **改动范围**：只改变 `Client`；`Device`、`DeviceId`、Token、密码与插件版本不变。
+- **开关是插件级偏好**：断开连接不会重置，且不会按服务器隔离；如只为某一台服务器开启，切换服务器后请记得手动关闭。
+
+> [!WARNING]
+> 「兼容客户端名」不是绕过服主限制的默认行为，而是由你知情后手动开启的兼容选项。请仅在服务器管理员允许的前提下使用。
+
+## 快速开始
+
+### 1. 准备宿主 MyDouyin
+
+MyEmby 已内置在 MyDouyin 的插件目录中（`internal/plugin/builtin/emby`）。上游 `main` 与本仓库 `main` 均已包含；发布包是否包含以对应版本为准。
+
+使用本仓库运行宿主：
 
 ```sh
-xattr -dr com.apple.quarantine /Applications/MyDouyin.app
-```
-
-- **Windows 10 / 11（自动识别 x64 / ARM64）**：下载 `mydouyin-setup-<版本>-amd64.exe` / `arm64.exe`，或在 PowerShell 一行安装：
-
-```powershell
-irm https://mydouyin.pages.dev/mydouyin/install.ps1 | iex
-```
-
-  Windows 版无需 FFmpeg、yt-dlp 或 HEIF 扩展；播红果短剧缺少 HEVC 解码器时在播放页点 **一键安装** 即可获取微软官方免费 HEVC 扩展。
-
-- **Linux（`x86_64`，实验性）**：下载 `.deb` / `.rpm` / `.tar.gz`，或一行安装（依赖 GTK3、WebKitGTK 4.1 与 GStreamer 插件）：
-
-```sh
-curl -fsSL https://mydouyin.pages.dev/mydouyin/install.sh | sh
-```
-
-  Linux 端使用番茄小说离线听书（系统 TTS）需自行安装 [Piper](https://github.com/rhasspy/piper) 及中文语音模型（`.onnx`）；系统托盘（常驻托盘、关闭 / 最小化缩到托盘、老板键）需安装 `libayatana-appindicator3`（或 `libappindicator3`），缺失时不影响主程序运行，但托盘功能不会生效（Wayland 会话下协议不上报最小化事件，「最小化窗口时缩到托盘」需使用 X11 / XWayland 或改用「关闭窗口时缩到托盘」）。
-
-### 2. Android 手机 / 平板 / TV 与 iOS（独立移动端版本）
-
-**直接下载**：**[GitHub 移动端最新版（`mobile-latest`）](https://github.com/margbug01/MyDouyin/releases/tag/mobile-latest)** · **[官网国内加速下载](https://mydouyin.pages.dev/#install)**
-
-- **Android 标准版（Android 6.0+）**：不确定架构直接装 `mydouyin-tv-<版本>-universal.apk`（确认位数可选更小的 `arm64-v8a` 64 位或 `armeabi-v7a` 32 位）。
-- **Android 5.1（API 22）老电视**：装独立包 `mydouyin-tv-api22-<版本>-<架构>.apk`（`dev.margbug.mydouyin.tv.legacy`）。
-- **iOS / iPadOS 未签名侧载版（iOS / iPadOS 15.0+）**：下载 `mydouyin-ios-<版本>-unsigned.ipa`，通过 TrollStore（含 iOS 15.0–16.6.1 / iPadOS 16）、SideStore、AltStore 或 Sideloadly 侧载安装。SideStore / AltStore 可添加 Source：`https://mydouyin.pages.dev/mydouyin/sidestore-source.json`。
-- 完整选包、TCL / 雷鸟国行电视安装方法与伴侣配对步骤见 [Android 端与客厅伴侣指南](guides/android-tv-and-companion.md)。
-
-### 3. Docker Web 浏览器客户端（NAS / Linux）
-
-在可信局域网的服务器上使用 [Web Compose 模板](docker-compose.web.yml)，须先设置 `MYDOUYIN_WEB_PASSWORD`，否则服务拒绝在局域网地址上启动。
-
-```sh
-docker compose -f docker-compose.web.yml up -d
-```
-
-在手机、平板或电脑打开 `http://<NAS_IP>:8080`，即可浏览、播放或接着阅读。镜像、源码构建和配对步骤见 [Web 部署指南](deploy/web.md)。
-
-### 4. 无头 Docker 客厅伴侣服务端（NAS / Linux）
-
-无需电脑常开，即可为 Android TV 提供 24 小时加密同步、十平台 WebUI 扫码 / Cookie 管理与内置 JRE 21 的 TVBox T3 引擎（详见 [deploy/README.md](deploy/README.md)）：
-
-```sh
-mkdir -p data && chown 10001:10001 data && docker compose up -d --build
-```
-
-启动后访问 `http://<NAS_IP>:43221`，口令见 `./data/admin-token`（`43221` 仅限局域网，异地连接电视只转发 `43220/tcp`）。
-
----
-
-## 全局能力与快捷键概览
-
-- **同进程双屏独立副窗口**：按 `T` 开启分屏，点击 **弹出独立窗口** 可在单进程内将副屏视频或 `MyLive` 网格迁出到第二块显示器独立缩放与全屏（支持 CLI `--new-window [模式]`），关闭或点 **收回分屏** 无损迁回且不互踢登录态。
-- **隐身模式、置顶与后台省电**：播放栏眼睛按钮或全局热键开启隐身模式，鼠标移出即完全透明、点击穿透并自动暂停播放；`⌘⇧T` / `Ctrl+Shift+T` 随时置顶；Windows 最小化或缩到托盘 2 秒后停止视频纹理硬解，后台 GPU 解码占用降至 `0%`。
-- **响度均衡与全局 AI 字幕**：内置跨流响度均衡与全局默认倍速；支持接入本机 `whisper-server` 或 OpenAI 兼容语音转写接口。Windows x64 还可直接下载 Whisper 识别模型与 Qwen 翻译模型生成离线字幕，支持可选 Vulkan GPU 加速，详见[本地 AI 字幕设置](guides/global-and-shortcuts.md#本地-ai-字幕windows-x64)。
-- **完整快捷键、CLI 与诊断**：支持自定义全部播放与各模式快捷键（应用内按 `?` 查看），支持 CLI 唤起与无焦点后台控播（`mydouyin toggle / pause / next / prev / mute`），并在「设置 → 更新」提供一键复制诊断信息（含 HDR 状态、叠加层 DLL 与进程资源计数）。
-
-查看完整快捷键总表、CLI 命令、Windows 兼容渲染模式、数据存储路径与常见问题：[全局功能、快捷键与 FAQ 指南](guides/global-and-shortcuts.md)。
-
----
-
-## 性能与资源占用亮点
-
-所有实测方法与数据记录于 [PERFORMANCE.md](PERFORMANCE.md)，版本演进记录于 [CHANGELOG.md](CHANGELOG.md)：
-
-- **macOS 1080p 解码约 65 MB**：使用 `AVPlayerLayer` 原生视频层后，`VTDecoderXPCService` 物理内存由约 180 MB 降至约 65 MB。
-- **macOS 刷视频零写盘**：显式启用 `AVURLAssetUsesNoPersistentCacheKey`，避免连看 8 条视频向 `$TMPDIR/MediaCache` 写入约 300 MB 临时文件。
-- **按需签名页闲置自动释放**：抖音写操作签名页约 80 MB（闲置 10 秒销毁）；YouTube 隐藏 WebView 仅在铸造 PoToken / 签名时拉起（闲置 3 分钟销毁）。
-- **起播延迟与并发控制**：虚拟化列表与 12 路封面下载 / 4 路解码上传 GPU 即释放 CPU 像素；红果 CENC 首轮 512 KiB 单次探测拉齐 `moov` 盒；代理分块缓存与 B 站 6 路多 CDN 并发加速显著缩短起播与拖拽等待。
-
----
-
-## 从源码构建与测试
-
-需要 **Go 1.27.3+**（通过 `go tool mygo` 调用内置 MyGo 工具链）：
-
-```sh
-# 本地开发运行
+# 需要 Go 1.27.3+，平台依赖见上游 README
+git clone https://github.com/xiangye277/MyDouyin-Emby.git
+cd MyDouyin-Emby
 go run .
-
-# 运行单元测试与仓库不变量校验
-go test -short . ./internal/...
 ```
 
-- **macOS 跨平台发版打包**（`darwin/arm64`、`darwin/amd64`、`windows/amd64`、`windows/arm64`、`linux/amd64`）：`./scripts/build-release.sh`（默认仅保留最新 1 份 `build.noindex/release-*`）。
-- **发布至 Cloudflare R2 与 GitHub Releases**：`./scripts/publish-release.sh`（只发 R2 可加 `--r2-only`）。
-- **Windows 本地打包（PowerShell 7）**：`./scripts/build-windows.ps1`（支持 `-Arch amd64`、`-Arch arm64`、`-Arch all`）。
+### 2. 连接 Emby
 
----
+1. 在 MyDouyin 的模式/插件入口打开 **MyEmby**（也可搜索 `emby` / `myemby`）。
+2. 打开 MyEmby 设置，填写**服务器地址**：
+   - 局域网：`http://192.168.1.10:8096`
+   - 公网 / 反代：`https://emby.example.com`
+   - 反代子路径：`https://example.com/emby`（会自动识别前缀）
+3. 选择**认证方式**：
+   - 账号密码：填写用户名与密码。
+   - API 密钥：填写 API Key；可选填绑定用户（用户 ID 或用户名），留空自动选择。
+4. 点击「**测试并保存连接**」。成功后进入「媒体库显示」，开启你想展示的媒体库。
+5. 按需调整播放策略、最大码率、默认音轨/字幕语言、弹幕与 TMDB Key。
+6. 如服务器返回 403 `CLIENT_BLOCKED`，先在设置中手动开启「兼容客户端名」后再测试连接。
 
-## 代码签名策略（Windows）
+## 设置项参考
 
-- **致谢与证书来源**：Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/)。
-- **签名范围**：官方发布的 Windows 桌面端可执行文件（`MyDouyin.exe`）及 NSIS 安装包（`mydouyin-setup-<版本>-amd64.exe`、`mydouyin-setup-<版本>-arm64.exe`）。
-- **构建与审批流程**：所有待签名 Windows 产物均在 GitHub 托管构建环境（GitHub-hosted runners）中通过 [`.github/workflows/windows-sign.yml`](.github/workflows/windows-sign.yml) 从本仓库公开源码直接编译生成，不接受本地构建产物上传；正式发布签名（`release-signing`）需由维护者审批后签发。
-- **团队角色**：作者、代码审阅与签名审批人（Member / Approver）均为仓库维护者 `@margbug01`。
-- **隐私声明**：MyDouyin 不包含任何遥测、统计或第三方数据上报，所有登录凭据、观看历史与设置仅保存在用户本机（可选的 WebDAV 或局域网伴侣同步均由用户自行配置）。
+| 设置项 | 字段 / 动作 | 默认值 | 说明 |
+| --- | --- | --- | --- |
+| 服务器地址 | `server_url` | 空 | Emby 地址；支持 IP、域名、反代子路径 |
+| 认证方式 | `auth_mode` | 账号密码 | `password` 或 `apikey` |
+| 用户名 / 密码 | `username` / `password` | 空 | 账号密码模式使用；密码存安全存储 |
+| API 密钥 / 绑定用户 | `api_key` / `api_user_id` | 空 | API 密钥模式使用；绑定用户可留空自动选择 |
+| 兼容客户端名 | `compat_client` | **关闭** | 开启后以 `Emby for Android` 作为 Client 访问 |
+| 连接验证 | `test_and_save` | — | 探测服务器、验证凭证并读取媒体库后保存 |
+| 退出连接 | `disconnect` | — | 清除已保存 Token、密码/API 密钥与服务器授权 |
+| 已同步媒体库 | `libraries` | 全部启用 | 控制首页与侧栏是否显示该媒体库 |
+| 播放策略 | `play_strategy` | 原片直连优先 | `direct_first` 或 `transcode_first` |
+| 最大码率 | `max_bitrate` | 原画（`0`） | 可选 40 / 20 / 8 / 4 Mbps |
+| 默认音轨语言 | `audio_lang` | 中文（`zh`） | 可选原声 / 日语 / 英语 |
+| 默认字幕语言 | `sub_lang` | 简体中文 | 可选繁体中文 / 英语 / 关闭 |
+| 启用弹幕匹配 | `danmu_enabled` | 开启 | 关闭后不请求弹幕服务 |
+| 自定义弹幕源 | `danmu_api` | 空（弹弹play） | 可填自建 `danmu_api` 地址 |
+| TMDB API 密钥 | `tmdb_key` | 空（不启用） | 可选；仅补全缺失的背景图、简介、演职员与评分 |
 
----
+> 断开连接会清除当前连接与凭证，但不会重置播放偏好、弹幕、TMDB Key 或「兼容客户端名」开关。
 
-## 路线图、贡献与开源许可
+## 常见问题
 
-- **规划路线**：跨端与长期规划见 [ROADMAP.md](ROADMAP.md)。
-- **反馈与贡献**：提交 bug 或建议请使用 [Issue 表单](https://github.com/margbug01/MyDouyin/issues/new/choose)（每个 issue 只写一件事）。提交 PR 前请先阅读 [CONTRIBUTING.md](CONTRIBUTING.md)；使用 AI Agent 参与仓库开发前需安装 [pstack](https://github.com/backnotprop/pstack) 并加载 `poteto-mode`。
-- **致谢**：感谢 [MyGo](https://github.com/egoist/mygo)、[openhongguo](https://github.com/beilunyang/openhongguo)（及 [J3n5en/openhongguo](https://github.com/J3n5en/openhongguo)）、[purego](https://github.com/ebitengine/purego)、[gen2brain/h265](https://github.com/gen2brain/h265)、[FongMi/TV](https://github.com/FongMi/TV)、[alist-tvbox](https://github.com/power721/alist-tvbox)、[xiugou-tv](https://github.com/qfw66/xiugou-tv) 与 [moejs](https://github.com/MoeForge/moejs) 等开源项目。
-- **友链**：[LINUX DO](https://linux.do)（真诚、友善、团结、专业的开源与技术交流社区）。
+**Q：连接时提示 `无法识别 Emby 服务器（HTTP 403/404）`？**
+先确认地址与反代路径是否正确、Emby 服务是否可从本机访问。若服务器返回 `ErrorCode: CLIENT_BLOCKED`，报错会直接提示客户端名被拦截；确认服主允许后，到 MyEmby 设置开启「兼容客户端名」再重试。其它 403/404 不会被自动重试。
+
+**Q：登录成功但媒体库是空的？**
+确认该 Emby 用户对相应媒体库有访问权限；进入 MyEmby 设置 →「已同步媒体库」刷新并开启需要的库。
+
+**Q：详情页缺少背景图、简介、评分或演职员？**
+在设置中填写 TMDB API Key。插件只补齐缺失项，不会覆盖 Emby 返回的已有元数据；没有 Key 时不会发送 TMDB 请求。
+
+**Q：没有弹幕？**
+确认「启用弹幕匹配」为开启状态，并确认条目在弹弹play 或自建 `danmu_api` 中能匹配；自建服务需兼容弹弹play v2 接口。
+
+**Q：播放卡顿或某条线路无法播放？**
+在播放线路中切换原片直连或 HLS 1080p/720p；也可在设置里切换「播放策略」或降低最大码率。
+
+**Q：开启「兼容客户端名」后仍然 403？**
+说明服务器同样拦截了 `Emby for Android`。按提示联系服务器管理员，插件不会继续尝试其他客户端名。
+
+## 开发与测试
+
+### 目录结构
+
+| 路径 | 内容 |
+| --- | --- |
+| `internal/plugin/builtin/emby/manifest.json` | 插件清单（id、版本、能力、网络策略、图标） |
+| `internal/plugin/builtin/emby/api.ts` | Emby API 客户端、连接测试、凭证隔离、兼容客户端名与错误类型 |
+| `internal/plugin/builtin/emby/plugin.ts` | 设置页、频道、首页、目录/搜索/详情、播放线路、字幕与进度上报 |
+| `internal/plugin/builtin/emby/danmu.ts` | 弹弹play / 自建 `danmu_api` 弹幕匹配 |
+| `internal/plugin/builtin/emby/tmdb.ts` | 可选的 TMDB 元数据补全 |
+| `internal/plugin/builtin/emby/icon.svg`、`icon.png` | 插件图标 |
+| `internal/plugin/emby_plugin_test.go` | 插件端到端、兼容开关等回归测试 |
+| `internal/plugin/emby_cdn_1362_test.go`、`host_emby_upgrade_test.go` | Emby CDN 与宿主升级/权限测试 |
+| `internal/app/plugin_emby_desktop_test.go`、`internal/core/mode_emby_core_test.go` | 桌面端与核心模式集成测试 |
+
+### 测试命令
+
+```sh
+# 插件相关测试（-run 支持任意 Go 正则，可按需缩小范围）
+go test -short ./internal/plugin -run 'Emby' -count=1
+
+# 仅运行兼容开关与 manifest 测试
+go test -short ./internal/plugin -run 'TestEmbyCompatClientIsOptIn|TestEmbyManifestBundleIconAndSeedMarket' -count=1 -v
+
+# 静态检查
+go vet ./internal/plugin
+```
+
+说明：在 Windows 文件系统上，`internal/plugin` 中部分安全存储文件权限断言（期望 `0600`，实际 `0666`）可能失败；改动前的基线同样存在，与 Emby 插件逻辑无关。
+
+### 开发约定
+
+- Emby 插件源码全部位于 `internal/plugin/builtin/emby/`；不要在此目录外混入其他模式的改动。
+- 修改版本时同步更新 `manifest.json`、`api.ts` 中的 `PLUGIN_VERSION` 与测试断言。
+- 文件保持 LF，避免无关格式化或无关重构；提交前运行 `gofmt`、`go vet` 与相关测试。
+- 面向宿主主仓库的贡献流程遵循上游 [CONTRIBUTING.md](CONTRIBUTING.md)（先对齐 issue、一个 PR 只做一件事、填写 PR 模板）。
+
+## 仓库维护说明
+
+- 本仓库是 [xiangye277](https://github.com/xiangye277) 用于维护 MyEmby 插件的 fork；`main` 跟随上游 `main`，并保留本仓库对 Emby 插件的加固。
+- 当前相对上游的差异见 [Compare: upstream main…fork main](https://github.com/margbug01/MyDouyin/compare/main...xiangye277:MyDouyin-Emby:main)：Emby 插件源码加固与这份 README。
+- 分支说明：
+  - `fix/emby-client-blocked-403`：PR #1641 评审修订留档（显式手动开关、`ClientBlockedError`、回归测试）。
+  - `archive/main-before-20261228-sync`：旧版 MyEmby 原型与早期文档的历史备份。
+  - `feat/plugin-setup-form`：插件连接表单（`manifest.setup` + `host.setup/setupSave + connect`）实验分支。
+
+## 关于 MyEmby
+
+- **定位**：MyEmby 是 MyDouyin 的内置 Emby 客户端插件，只负责通过 Emby HTTP API 访问用户自建 Emby 服务器上的媒体库；不是 Emby 官方客户端。
+- **归属**：MyEmby 最初由 [xiangye277](https://github.com/xiangye277) 开发并贡献给 [MyDouyin](https://github.com/margbug01/MyDouyin)；PR #1641 的评审调整已由上游维护者合入 `main` 并保留 `Co-authored-by` 归属。本仓库用于继续维护 Emby 插件并保存相关加固。
+- **商标与关联**：Emby 是 Emby LLC 的商标；本项目与 Emby LLC 无关联。MyDouyin 由 `margbug01` 及贡献者维护。
 - **开源许可**：本项目基于 [Apache License 2.0](LICENSE) 开源。
+- **问题反馈**：插件问题请前往上游 [Issues](https://github.com/margbug01/MyDouyin/issues/new/choose) 提交，并注明 MyEmby / Emby 插件。
