@@ -257,7 +257,8 @@ gh workflow run emby-upstream-sync.yml -R xiangye277/MyDouyin-Emby --ref main
 ## 关于 MyEmby
 
 - **定位**：MyEmby 是 MyDouyin 的内置 Emby 客户端插件，只负责通过 Emby HTTP API 访问用户自建 Emby 服务器上的媒体库；不是 Emby 官方客户端。
-- **归属**：MyEmby 最初由 [xiangye277](https://github.com/xiangye277) 开发并贡献给 [MyDouyin](https://github.com/margbug01/MyDouyin)；PR #1641 的评审调整已由上游维护者合入 `main` 并保留 `Co-authored-by` 归属。本仓库用于继续维护 Emby 插件并保存相关加固。
+- **归属**：MyEmby 最初由 [xiangye277](https://github.com/xiangye277) 开发并贡献给 [MyDouyin](https://github.com/margbug01/MyDouyin)；PR #1641 的评审调整已由上游维护者合入 `main` 并保留 `Co-authored-by` 归属。本仓库用于继续维护 Emby 插件、保存相关加固，并记录上游版本历史。
+- **仓库自动化**：本仓库通过 GitHub Actions 云端工作流 `Emby upstream sync & records` 定时同步上游 `main`，并自动刷新 [UPSTREAM_EMBY_LOG.md](UPSTREAM_EMBY_LOG.md)；人工维护记录见 [EMBY_CHANGELOG.md](EMBY_CHANGELOG.md)。自动化保留全部维护提交、不使用 force push，代码更新需通过 Emby 测试后才推送。
 - **商标与关联**：Emby 是 Emby LLC 的商标；本项目与 Emby LLC 无关联。MyDouyin 由 `margbug01` 及贡献者维护。
 - **开源许可**：本项目基于 [Apache License 2.0](LICENSE) 开源。
 - **问题反馈**：插件问题请前往上游 [Issues](https://github.com/margbug01/MyDouyin/issues/new/choose) 提交，并注明 MyEmby / Emby 插件。
