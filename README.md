@@ -163,7 +163,7 @@ go run .
 
 ## Emby 插件版本记录
 
-上游内置 MyEmby 的插件版本节点如下（完整的主线提交、相关 PR/issue 索引、上游 CHANGELOG 映射与本维护仓库记录见 [EMBY_CHANGELOG.md](EMBY_CHANGELOG.md)）：
+上游内置 MyEmby 的插件版本节点如下（人工整理的完整主线提交、相关 PR/issue 索引、上游 CHANGELOG 映射与本维护仓库记录见 [EMBY_CHANGELOG.md](EMBY_CHANGELOG.md)；由工作流定时刷新的上游最新快照见 [UPSTREAM_EMBY_LOG.md](UPSTREAM_EMBY_LOG.md)）：
 
 | 插件版本 | 日期（UTC） | 上游提交 | 主要内容 |
 | --- | --- | --- | --- |
@@ -218,7 +218,7 @@ go vet ./internal/plugin
 
 - 本仓库是 [xiangye277](https://github.com/xiangye277) 用于维护 MyEmby 插件的 fork；`main` 跟随上游 `main`，并保留本仓库对 Emby 插件的加固。
 - 当前相对上游的差异见 [Compare: upstream main…fork main](https://github.com/margbug01/MyDouyin/compare/main...xiangye277:MyDouyin-Emby:main)：Emby 插件源码加固与这份 README。
-- 上游提交、PR/issue 索引与各版本变更记录见 [EMBY_CHANGELOG.md](EMBY_CHANGELOG.md)。
+- 上游提交、PR/issue 索引与各版本变更记录见 [EMBY_CHANGELOG.md](EMBY_CHANGELOG.md)；上游自动合并与机器记录由 [emby-upstream-sync.yml](.github/workflows/emby-upstream-sync.yml) 每 6 小时刷新到 [UPSTREAM_EMBY_LOG.md](UPSTREAM_EMBY_LOG.md)。
 - 分支说明：
   - `fix/emby-client-blocked-403`：PR #1641 评审修订留档（显式手动开关、`ClientBlockedError`、回归测试）。
   - `archive/main-before-20261228-sync`：旧版 MyEmby 原型与早期文档的历史备份。

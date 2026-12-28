@@ -1,0 +1,125 @@
+name: Emby upstream sync & records
+
+on:
+  schedule:
+    # Every 6 hours (UTC). GitHub may delay scheduled runs during busy periods.
+    - cron: '23 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: emby-upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout maintenance main
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Configure git and fetch upstream
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote remove upstream 2>/dev/null || true
+          git remote add upstream https://github.com/margbug01/MyDouyin.git
+          git fetch --no-tags upstream "+refs/heads/main:refs/remotes/upstream/main"
+          {
+            echo "UPSTREAM_SHA=$(git rev-parse upstream/main)"
+            echo "MAIN_BEFORE=$(git rev-parse HEAD)"
+          } >> "$GITHUB_ENV"
+          echo "Upstream main: $(git rev-parse --short upstream/main) ($(git show -s --format=%cI upstream/main))"
+
+      - name: Merge upstream main (preserve maintenance commits)
+        id: merge
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo "merged=false" >> "$GITHUB_OUTPUT"
+            echo "Upstream main is already contained in maintenance main."
+            exit 0
+          fi
+          echo "New upstream commits:"
+          git log --oneline --no-decorate HEAD..upstream/main | head -30
+          if git merge --no-edit --no-ff -m "chore(sync): merge upstream main ($(git rev-parse --short upstream/main))" upstream/main; then
+            echo "merged=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::group::Conflicting files"
+            git diff --name-only --diff-filter=U || true
+            echo "::endgroup::"
+            git merge --abort || true
+            echo "::error::Upstream merge conflict: maintenance main was not changed. Resolve the conflict locally and push, then re-run this workflow."
+            exit 1
+          fi
+
+      - name: Set up Node for record script
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Refresh auto-generated Emby record
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          node .github/scripts/update_emby_records.mjs --upstream-ref upstream/main --output UPSTREAM_EMBY_LOG.md
+          git add UPSTREAM_EMBY_LOG.md
+          if ! git diff --cached --quiet; then
+            git commit -m "docs(emby): refresh upstream Emby records"
+          fi
+
+      - name: Detect changed code areas
+        id: scope
+        shell: bash
+        run: |
+          set -euo pipefail
+          BASE="${MAIN_BEFORE}"
+          if git diff --name-only "${BASE}..HEAD" | grep -Eq '^(go\.(mod|sum)|internal/|ios/|android/|tv/|resources/|cmd/)'; then
+            echo "code_changed=true" >> "$GITHUB_OUTPUT"
+            echo "Code or resource files changed; Emby tests will run."
+          else
+            echo "code_changed=false" >> "$GITHUB_OUTPUT"
+            echo "Only records/docs changed; Emby tests are not required."
+          fi
+
+      - name: Set up Go
+        if: steps.scope.outputs.code_changed == 'true'
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Run Emby tests
+        if: steps.scope.outputs.code_changed == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test -short ./internal/plugin -count=1
+          go vet ./internal/plugin
+
+      - name: Fast-forward maintenance main
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git diff --quiet "${MAIN_BEFORE}..HEAD"; then
+            echo "No changes to push."
+            exit 0
+          fi
+          git fetch origin main
+          if [ "$(git rev-parse origin/main)" != "${MAIN_BEFORE}" ]; then
+            echo "::error::main moved while the sync was running; nothing was pushed. Re-run the workflow to build on the new main."
+            exit 1
+          fi
+          git push origin HEAD:main
+          echo "Pushed: $(git log --oneline ${MAIN_BEFORE}..HEAD | tr '\n' '; ')"

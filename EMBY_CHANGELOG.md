@@ -5,6 +5,7 @@
 - 上游宿主：[margbug01/MyDouyin](https://github.com/margbug01/MyDouyin)
 - 数据截止：**2026-12-28**，上游 `main` 为 [`fb5b1c06`](https://github.com/margbug01/MyDouyin/commit/fb5b1c06)（`2026-12-28T14:16:22Z`）
 - 分支说明：上游插件源码位于 `internal/plugin/builtin/emby/`；本维护仓库 `main` 跟随上游 `main` 并保留 Emby 相关加固
+- 自动机器快照：[UPSTREAM_EMBY_LOG.md](UPSTREAM_EMBY_LOG.md)（由 `.github/workflows/emby-upstream-sync.yml` 定时生成；本文件保留人工整理内容）
 - 核实原则：以 `main` 分支中实际存在的提交为准；提交信息中的 `(#xxxx)` 可能是 issue 也可能是 PR，需通过 GitHub API / 页面区分。上游部分 PR 由维护者调整后直接落库，GitHub 上可能显示为 closed / `merged=false`，对应关系以主线提交为准
 
 ---
@@ -145,3 +146,13 @@ GET https://api.github.com/repos/margbug01/MyDouyin/issues/<编号>   # 有 pull
 3. 新增关联 issue / PR：更新索引表；状态写「截至日期」，之后变化时更新。
 4. 上游 `CHANGELOG.md` 新增 MyEmby 条目：在发布记录表补映射。
 5. 同步本维护仓库后：在「本维护仓库记录」追加分支/提交与操作说明，并更新文件顶部的数据截止日期。
+
+---
+
+## 八、自动化同步说明
+
+- 工作流：`.github/workflows/emby-upstream-sync.yml`，每 6 小时定时运行（UTC `23 */6 * * *`），也支持 `workflow_dispatch` 手动触发；使用 `actions/checkout` 拉取本仓库 `main`，再 `git fetch` 上游 `margbug01/MyDouyin` 的 `main`。
+- 上游同步：仅当 `upstream/main` 不在当前 `main` 历史中时执行 `git merge --no-ff --no-edit upstream/main`，保留本维护仓库的加固与文档提交；**不使用强制推送、不改写历史**。若合并冲突则 `git merge --abort`，本仓库 `main` 保持原样并使工作流失败提示人工处理。
+- 记录刷新：脚本 `.github/scripts/update_emby_records.mjs` 从 Git 历史与 GitHub 搜索 API 生成 [UPSTREAM_EMBY_LOG.md](UPSTREAM_EMBY_LOG.md)（插件版本历史、插件目录主线提交、目录外 Emby 关键词命中提交、相关 PR/issue 状态、上游 CHANGELOG 命中）；无变化不会产生提交。
+- 门禁：若本次同步改动了代码/资源（`go.mod`、`go.sum`、`internal/`、`ios/`、`android/`、`tv/`、`resources/`、`cmd/`），先运行 `go test -short ./internal/plugin -count=1` 与 `go vet ./internal/plugin`，通过后才推送；仅文档/记录变化时跳过 Go 测试。
+- 推送：推送前确认远端 `main` 仍等于本次运行开始时的提交，再执行普通 `git push origin HEAD:main`（快进，不使用 `--force`）；如主分支在运行期间被人工维护提交更新，则本次不推送并等待下一轮。
