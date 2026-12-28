@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "plugin_version": "0.1.6",
+  "upstream_main": "fb5b1c06",
+  "upstream_date": "2026-12-28",
+  "version_releases": 7,
+  "plugin_commits": 13,
+  "related_commits": 8,
+  "related_prs": 6,
+  "related_issues": 8,
+  "changelog_hits": 10
+}

@@ -3,7 +3,7 @@
 // No third-party dependencies; runs on GitHub Actions ubuntu-latest (Node 22+).
 
 import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 
 const MANIFEST = "internal/plugin/builtin/emby/manifest.json";
 const PLUGIN_DIR = "internal/plugin/builtin/emby";
@@ -16,6 +16,7 @@ function argValue(name, fallback) {
 
 const upstreamRef = argValue("upstream-ref", "upstream/main");
 const outputPath = argValue("output", "UPSTREAM_EMBY_LOG.md");
+const metricsOutputPath = argValue("metrics-output", "UPSTREAM_EMBY_METRICS.json");
 const upstreamRepo = argValue("upstream-repo", "margbug01/MyDouyin");
 const apiSince = argValue("since", "2026-12-18T00:00:00Z");
 const skipApi = process.argv.includes("--skip-api");
@@ -180,6 +181,8 @@ async function getGitHub(url) {
 
 let prIssueRows = [];
 let prIssueError = "";
+let prCount = 0;
+let issueCount = 0;
 if (!skipApi) {
   try {
     const items = [];
@@ -209,6 +212,8 @@ if (!skipApi) {
       if (seen.has(item.number)) continue;
       seen.add(item.number);
       const isPr = Boolean(item.pull_request);
+      if (isPr) prCount++;
+      else issueCount++;
       const link = `https://github.com/${upstreamRepo}/${isPr ? "pull" : "issues"}/${item.number}`;
       let status = item.state || "?";
       if (isPr) {
@@ -225,6 +230,32 @@ if (!skipApi) {
     prIssueError = String(e.message || e);
   }
 }
+
+const apiOk = !skipApi && !prIssueError;
+let relatedPrs = apiOk ? prCount : null;
+let relatedIssues = apiOk ? issueCount : null;
+if (relatedPrs === null || relatedIssues === null) {
+  try {
+    const prev = JSON.parse(readFileSync(metricsOutputPath, "utf8"));
+    if (relatedPrs === null && Number.isFinite(prev.related_prs)) relatedPrs = prev.related_prs;
+    if (relatedIssues === null && Number.isFinite(prev.related_issues)) relatedIssues = prev.related_issues;
+  } catch {
+    // No previous metrics file: keep null so the badge can signal unavailable data.
+  }
+}
+
+const metrics = {
+  schema: 1,
+  plugin_version: currentVersion,
+  upstream_main: upstreamSha.slice(0, 8),
+  upstream_date: dateOnly(head.date),
+  version_releases: versionRows.length,
+  plugin_commits: dirCommits.length,
+  related_commits: otherCommits.length,
+  related_prs: relatedPrs,
+  related_issues: relatedIssues,
+  changelog_hits: changelogRows.length,
+};
 
 const lines = [];
 lines.push("# MyEmby 上游自动记录");
@@ -291,13 +322,15 @@ lines.push("| --- | --- |");
 if (changelogRows.length > 0) lines.push(...changelogRows);
 else lines.push("| — | 无命中 |");
 lines.push("");
-lines.push("## 数据说明");
-lines.push("");
-lines.push("- 本文件只包含自动可推导的记录；上游主线提交、版本节点、PR/issue 的详细解释与人工索引见 [EMBY_CHANGELOG.md](EMBY_CHANGELOG.md)。");
-lines.push("- 生成脚本：`.github/scripts/update_emby_records.mjs`；工作流：`.github/workflows/emby-upstream-sync.yml`（定时 + `workflow_dispatch`）。");
-lines.push("- 文件无运行时间戳；只有上游内容、PR/issue 状态或脚本输出变化时，工作流才会产生新的记录提交。");
+  lines.push("## 数据说明");
+  lines.push("");
+  lines.push("- 本文件只包含自动可推导的记录；上游主线提交、版本节点、PR/issue 的详细解释与人工索引见 [EMBY_CHANGELOG.md](EMBY_CHANGELOG.md)。");
+  lines.push("- 机器可读指标见 [UPSTREAM_EMBY_METRICS.json](UPSTREAM_EMBY_METRICS.json)，用于 README 动态徽章与统计。");
+  lines.push("- 生成脚本：`.github/scripts/update_emby_records.mjs`；工作流：`.github/workflows/emby-upstream-sync.yml`（定时 + `workflow_dispatch`）。");
+  lines.push("- 文件无运行时间戳；只有上游内容、PR/issue 状态或脚本输出变化时，工作流才会产生新的记录提交。");
 
 writeFileSync(outputPath, `${lines.join("\n")}\n`, "utf8");
+writeFileSync(metricsOutputPath, `${JSON.stringify(metrics, null, 2)}\n`, "utf8");
 console.log(
-  `updated ${outputPath}: upstream=${upstreamSha.slice(0, 8)} version=${currentVersion} versions=${versionRows.length} dir_commits=${dirRows.length} other_commits=${otherRows.length} changelog_hits=${changelogRows.length} pr_issues=${prIssueRows.length}${prIssueError ? ` api_error=${prIssueError}` : ""}`,
+  `updated ${outputPath} and ${metricsOutputPath}: upstream=${upstreamSha.slice(0, 8)} version=${currentVersion} versions=${versionRows.length} dir_commits=${dirRows.length} other_commits=${otherRows.length} changelog_hits=${changelogRows.length} pr_issues=${prIssueRows.length}${prIssueError ? ` api_error=${prIssueError}` : ""}`,
 );

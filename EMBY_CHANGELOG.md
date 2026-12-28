@@ -158,7 +158,7 @@ GET https://api.github.com/repos/margbug01/MyDouyin/issues/<编号>   # 有 pull
 
 - 工作流：`.github/workflows/emby-upstream-sync.yml`，每 6 小时定时运行（UTC `23 */6 * * *`），也支持 `workflow_dispatch` 手动触发；使用 `actions/checkout` 拉取本仓库 `main`，再 `git fetch` 上游 `margbug01/MyDouyin` 的 `main`。
 - 上游同步：仅当 `upstream/main` 不在当前 `main` 历史中时执行 `git merge --no-ff --no-edit upstream/main`，保留本维护仓库的加固与文档提交；**不使用强制推送、不改写历史**。若冲突仅涉及 `README.md`，保留本维护仓库的 README 并继续合并；若涉及插件源码等其它文件，则 `git merge --abort`，本仓库 `main` 保持原样并使工作流失败提示人工处理。
-- 记录刷新：脚本 `.github/scripts/update_emby_records.mjs` 从 Git 历史与 GitHub 搜索 API 生成 [UPSTREAM_EMBY_LOG.md](UPSTREAM_EMBY_LOG.md)（插件版本历史、插件目录主线提交、目录外 Emby 关键词命中提交、相关 PR/issue 状态、上游 CHANGELOG 命中）；无变化不会产生提交。
+- 记录刷新：脚本 `.github/scripts/update_emby_records.mjs` 从 Git 历史与 GitHub 搜索 API 生成 [UPSTREAM_EMBY_LOG.md](UPSTREAM_EMBY_LOG.md)（插件版本历史、插件目录主线提交、目录外 Emby 关键词命中提交、相关 PR/issue 状态、上游 CHANGELOG 命中）以及 [UPSTREAM_EMBY_METRICS.json](UPSTREAM_EMBY_METRICS.json)（供 README 动态徽章与统计读取）；无变化不会产生提交。
 - 门禁：若本次同步改动了代码/资源（`go.mod`、`go.sum`、`internal/`、`ios/`、`android/`、`tv/`、`resources/`、`cmd/`），先运行 `go test -short ./internal/plugin -count=1` 与 `go vet ./internal/plugin`，通过后才推送；仅文档/记录变化时跳过 Go 测试。
 - 推送：推送前确认远端 `main` 仍等于本次运行开始时的提交，再执行普通 `git push origin HEAD:main`（快进，不使用 `--force`）；如主分支在运行期间被人工维护提交更新，则本次不推送并等待下一轮。
 - 可观测性：每次运行写入 `GITHUB_STEP_SUMMARY` 运行摘要；独立 `status` job 在同步结束后始终运行，刷新 [AUTOMATION_STATUS.md](AUTOMATION_STATUS.md)（最近运行时间、结果、触发方式、运行链接、main 前后提交、已记录上游 main 与插件版本）。同步失败时不会合入失败的上游代码，只更新状态文件（如推送成功）；配置仓库 Secret `EMBY_SYNC_WEBHOOK_URL` 后，失败还会向该 Webhook 发送包含 `text` / `content` / `result` / `run_url` 的 JSON 通知。

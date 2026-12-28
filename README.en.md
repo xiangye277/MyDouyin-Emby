@@ -1,199 +1,147 @@
 <div align="center">
 
+<img src="internal/plugin/builtin/emby/icon.png" width="120" height="120" alt="MyEmby icon">
+
+<h1>MyEmby</h1>
+
+<p><strong>Bring your self-hosted Emby library into MyDouyin's native playback experience.</strong></p>
+
+<p>A native Emby client plugin · Direct play first · Subtitles · Audio tracks · Danmaku · TMDB</p>
+
+<p><a href="README.md">简体中文</a> · <strong>English</strong></p>
+
 <p>
-  <img src="docs/douyin-icon.png" width="56" height="56" alt="MyDouyin icon">
-  &nbsp;
-  <img src="docs/hongguo-icon.png" width="56" height="56" alt="MyHongguo icon">
-  &nbsp;
-  <img src="docs/tiktok-icon.png" width="56" height="56" alt="MyTikTok icon">
-  &nbsp;
-  <img src="docs/bilibili-icon.png" width="56" height="56" alt="MyBili icon">
-  &nbsp;
-  <img src="docs/youtube-icon.png" width="56" height="56" alt="MyYouTube icon">
-  &nbsp;
-  <img src="docs/renren-icon.png" width="56" height="56" alt="MyRenren icon">
-  &nbsp;
-  <img src="docs/tvbox-icon.png" width="56" height="56" alt="MyTV icon">
-  &nbsp;
-  <img src="docs/fanqie-icon.png" width="56" height="56" alt="MyFanqie icon">
-  &nbsp;
-  <img src="docs/live-icon.png" width="56" height="56" alt="MyLive icon">
-  &nbsp;
-  <img src="docs/ximalaya-icon.png" width="56" height="56" alt="MyXimalaya icon">
+  <a href="https://github.com/xiangye277/MyDouyin-Emby/tree/emby-v0.1.6"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fxiangye277%2FMyDouyin-Emby%2Fmain%2FUPSTREAM_EMBY_METRICS.json&amp;query=%24.plugin_version&amp;label=version&amp;color=52B54B&amp;labelColor=0B0F19&amp;style=for-the-badge" alt="version"></a>
+  <a href="UPSTREAM_EMBY_LOG.md"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fxiangye277%2FMyDouyin-Emby%2Fmain%2FUPSTREAM_EMBY_METRICS.json&amp;query=%24.plugin_commits&amp;label=upstream%20commits&amp;color=6E56CF&amp;labelColor=0B0F19&amp;style=for-the-badge" alt="upstream commits"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-2563EB?style=for-the-badge&amp;labelColor=0B0F19" alt="license Apache-2.0"></a>
 </p>
 
-# MyDouyin
+<p>
+  <a href="https://github.com/xiangye277/MyDouyin-Emby/actions/workflows/emby-upstream-sync.yml"><img src="https://github.com/xiangye277/MyDouyin-Emby/actions/workflows/emby-upstream-sync.yml/badge.svg?branch=main" alt="Emby upstream sync"></a>
+  <a href="https://github.com/margbug01/MyDouyin"><img src="https://img.shields.io/badge/host-MyDouyin-111827?style=flat-square&amp;labelColor=52B54B" alt="host MyDouyin"></a>
+  <a href="internal/plugin/builtin/emby/plugin.ts"><img src="https://img.shields.io/badge/source-plugin.ts-0EA5E9?style=flat-square" alt="plugin source"></a>
+</p>
 
-**Open-source native 10-in-1 video, multi-live, novel, and audiobook client (macOS / Windows / Linux / Android / Android TV / iOS / Docker Companion)**
-
-[简体中文](README.md) · **English**
-
-[![Desktop Latest](https://img.shields.io/github/v/release/margbug01/MyDouyin?style=flat-square&label=desktop&color=fe2c55)](https://github.com/margbug01/MyDouyin/releases/latest) [![Mobile APK / IPA](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fmydouyin.pages.dev%2Fmydouyin%2Fmobile-latest.json&query=%24.version&label=Android%20%2F%20iOS&style=flat-square&color=3ddc84)](https://github.com/margbug01/MyDouyin/releases/tag/mobile-latest) [![iOS Unsigned IPA](https://img.shields.io/badge/iOS%2017%2B-unsigned%20IPA-111111?style=flat-square&logo=apple&logoColor=white)](https://github.com/margbug01/MyDouyin/releases/tag/mobile-latest) [![macOS 13+ Apple Silicon | Intel](https://img.shields.io/badge/macOS%2013%2B-Apple%20Silicon%20%7C%20Intel-111111?style=flat-square&logo=apple&logoColor=white)](https://github.com/margbug01/MyDouyin/releases/latest) [![Windows 10/11 x64 | ARM64](https://img.shields.io/badge/Windows-10%20%7C%2011%20x64%20%7C%20ARM64-0078d4?style=flat-square)](https://github.com/margbug01/MyDouyin/releases/latest) ![Go + MyGo](https://img.shields.io/badge/Go-MyGo%20Native-00add8?style=flat-square&logo=go&logoColor=white) [![Apache-2.0](https://img.shields.io/badge/License-Apache%202.0-2563eb?style=flat-square)](LICENSE)
-
-[![Docker Companion Latest](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fmydouyin.pages.dev%2Fmydouyin%2Fcompanion-latest.json&query=%24.version&label=Docker%20Companion&style=flat-square&color=2496ed)](docker-compose.yml) [![Docker Web Latest](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fmydouyin.pages.dev%2Fmydouyin%2Fupdate-linux-amd64.json&query=%24.version&label=Docker%20Web&style=flat-square&color=2496ed)](docker-compose.web.yml)
-
-[![Listed on Awesome MyGo](https://awesomemygo.dev/badge.svg)](https://awesomemygo.dev/apps/mydouyin)
-
-**[Download Desktop](https://github.com/margbug01/MyDouyin/releases/latest)** · **[Download Android APK / iOS IPA](https://github.com/margbug01/MyDouyin/releases/tag/mobile-latest)** · **[Website Mirror](https://mydouyin.pages.dev/#install)** · **[Sponsor on Afdian](https://afdian.com/a/margbug01)**<br>
-[Platforms](#platform-and-endpoint-compatibility) · [Modes & Guides](#supported-modes-and-guide-directory) · [Install](#quick-download-and-installation) · [Global Features](#global-features-and-shortcuts) · [Performance](#measured-performance-highlights) · [Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md)
-
-<br>
-
-<img src="docs/screenshots/hero.webp" width="860" alt="MyDouyin Orbit home screen showing Porcelain Light and Pure Black Dark themes with floating navigation rail">
+<sub><a href="#quick-start">Quick start</a> · <a href="#project-data--stats">Data &amp; stats</a> · <a href="#highlights">Highlights</a> · <a href="EMBY_CHANGELOG.md">Version history</a> · <a href="https://github.com/margbug01/MyDouyin/issues/new/choose">Feedback</a></sub>
 
 </div>
 
-MyDouyin is built with Go and [MyGo](https://github.com/egoist/mygo), unifying **Douyin, Hongguo Short Dramas, TikTok, bilibili, YouTube, Renren Video, MyTV (TVBox), Fanqie Novel, 4-Platform Multi-Live, and Ximalaya** plus an on-demand **Plugin Market** inside one native binary. It requires no Electron, no Android emulator, no FFmpeg, and no Node / Deno / yt-dlp. Videos decode through native OS hardware pipelines, and domestic direct connections stay strictly isolated from the overseas proxy.
+> [!NOTE]
+> `xiangye277/MyDouyin-Emby` is a maintenance fork for the **MyEmby** plugin. The host application (MyDouyin), its other modes, and release notes live in upstream [margbug01/MyDouyin](https://github.com/margbug01/MyDouyin). This fork follows upstream `main` while keeping Emby-specific hardening and records.
 
-> [!IMPORTANT]
-> MyDouyin is an independent open-source project unaffiliated with Douyin, Hongguo, Fanqie Novel, TikTok, ByteDance, bilibili, YouTube / Google, Renren Video, Huya, Douyu, or Ximalaya. All data stays local with zero telemetry. Use only with your own accounts and follow each platform's terms of service.
->
-> MyTV ships with no built-in content or recommended sources. MyFanqie reads free chapters directly and never bypasses paid authentication. Custom book sources, subscriptions, and third-party plugins are user-supplied; verify that you have the right to use them.
+## Overview
 
----
+MyEmby is the built-in Emby client plugin for MyDouyin (`id: emby`, aliases `emby` / `myemby`). It reuses MyDouyin's native player, subtitle, danmaku, detail, and settings surfaces to talk directly to your own Emby server over HTTP. Playback is direct-play first, with HLS 1080p / 720p server-transcode fallbacks, audio-track switching, and subtitle track selection.
 
-## Platform and endpoint compatibility
+It is not a standalone app and does not embed a browser. For the complete Chinese documentation, see [README.md](README.md).
 
-| Platform / Endpoint | Requirements | UI and media pipeline | Guide |
+## Highlights
+
+| Native integration | Playback pipeline | Discovery & library | Privacy |
 | --- | --- | --- | --- |
-| **Windows Desktop** | Windows 10 / 11 (`x64` / `ARM64`) | Media Foundation + D3D11 hardware decode (no FFmpeg), software compatibility rendering mode, 0% background GPU decode | [Global & Diagnostics](guides/en/global-and-shortcuts.md) |
-| **macOS Desktop** | macOS 13 Ventura or later (`Apple Silicon` / `Intel`) | Native AVFoundation zero-disk-cache decode (~65 MB at 1080p) with signed in-app delta updates | [Global & FAQ](guides/en/global-and-shortcuts.md) |
-| **Linux Desktop** | `x86_64` packages or build from source (experimental) | MyGo (OpenGL) + GStreamer (VA-API / NVDEC) + WebKitGTK 4.1 | [Linux Source Build](guides/en/global-and-shortcuts.md#5-linux-source-build-experimental) |
-| **Android Phone & Tablet** | Android 6.0+ (`arm64-v8a` / `armeabi-v7a` / `universal`) | Immersive transparent status-bar fullscreen, swipe channel switching, touch typography, and sleep timer | [Android Guide](guides/en/android-tv-and-companion.md) |
-| **Android TV** | Standard Android 6.0+ and legacy **Android 5.1 (API 22+)** | D-pad remote UI, 4-tab settings with mode visibility manager, air-mouse seek bar, sleep timer, and self-updater | [Download APK](https://github.com/margbug01/MyDouyin/releases/tag/mobile-latest) · [Android TV Guide](guides/en/android-tv-and-companion.md) |
-| **iOS / iPadOS (Sideload)** | iOS / iPadOS 15.0+ (`arm64` unsigned `.ipa`) | Native UIKit + AVFoundation hardware decode, shared Go core, sideload via TrollStore / SideStore / AltStore / Sideloadly | [Download IPA](https://github.com/margbug01/MyDouyin/releases/tag/mobile-latest) |
-| **Headless Linux / Docker Companion** | `linux/amd64` / `linux/arm64` (`mydouyin-companion`) | Zero-GUI static Go daemon + JRE 21 (TVBox T3 spiders) + authenticated dark WebUI (`43221`) | [Companion Guide](guides/en/android-tv-and-companion.md#4-desktop-companion-and-headless-linux--docker-companion-server) · [NAS Deploy](deploy/README.md) |
+| Reuses MyDouyin's window, player, and settings; no browser shell or separate client | Direct play first; HLS 1080p / 720p fallback; audio and subtitle tracks chosen by language preference | Continue Watching, Next Up, Recently Added; multi-filter library browsing; search hints; details and box sets | Credentials stored in the host's secure storage and scoped by origin; no telemetry; compatibility client name is off by default |
 
----
+## Project data & stats
 
-## Supported modes and guide directory
+> Snapshot: 2026-12-28. Live upstream data is refreshed by GitHub Actions in [UPSTREAM_EMBY_LOG.md](UPSTREAM_EMBY_LOG.md); the latest run status is in [AUTOMATION_STATUS.md](AUTOMATION_STATUS.md).
 
-Desktop organizes the ten built-in modes into six content groups (`Cmd+1`–`Cmd+6` on macOS, `Ctrl+1`–`Ctrl+6` on Windows / Linux; press again to cycle sibling modes). Untouched modes remain lazily uninitialized with zero background traffic.
+| Metric | Value | Source |
+| --- | --- | --- |
+| Plugin version | `0.1.6` | `manifest.json` / `PLUGIN_VERSION` |
+| Version releases | `7` (`0.1.0` → `0.1.6`) | Auto-generated upstream log |
+| Upstream plugin commits | `13` | Auto-generated upstream log |
+| Related PRs / issues | `6` PRs / `8` issues | Automatic GitHub search (may include indirectly related items) |
+| Automatic sync | Every 6 hours UTC + manual dispatch | `emby-upstream-sync.yml` |
 
-| Group shortcut | Mode | Summary | Detailed guide |
-| --- | --- | --- | --- |
-| `Cmd+1` / `Ctrl+1` | **Douyin (`MyDouyin`)** | Orbit home, 1080p hardware decode, 7-level video zoom/crop, clickable chapter menu & previews, expandable descriptions, customizable rail, double-tap Space like, live & image comments | [Douyin & TikTok](guides/en/douyin-tiktok.md) |
-| `Cmd+1` / `Ctrl+1` | **TikTok (`MyTikTok`)** | For You, Following & Live, WebVTT multilingual subtitle translation, caption translation, Windows DPAPI encrypted sessions, and isolated overseas proxy | [Douyin & TikTok](guides/en/douyin-tiktok.md#mytiktok-mode) |
-| `Cmd+2` / `Ctrl+2` | **Hongguo (`MyHongguo`)** | Login-free short & animated dramas, Dual-Wing Orbit, streaming CENC decryption, auto next season, Fanqie novel & adaptation cross-links, New Releases filter | [Hongguo Short Dramas](guides/en/hongguo.md) |
-| `Cmd+3` / `Ctrl+3` | **bilibili (`MyBili`)** | App/Web dual feed, multi-account VIP stream borrowing, multi-CDN DASH acceleration, pure-Go batch downloads, favorites batch manage, segmented danmaku, and 3-tab login | [bilibili](guides/en/bilibili.md) |
-| `Cmd+3` / `Ctrl+3` | **YouTube (`MyYouTube`)** | Pure-Go SABR hardware playback (no Node / yt-dlp), multi-language audio track selector, bilingual subtitles, chapter drawer, and one-click YouTube TV OAuth2 login | [YouTube & Renren](guides/en/youtube-renren.md) |
-| `Cmd+4` / `Ctrl+4` | **Renren Video (`MyRenren`)** | US/KR/JP dramas, movies & anime via pure-Go client, Alibaba Cloud CDN failover, curated danmaku seek, and SMS/QR/WebView zero-copy login | [YouTube & Renren](guides/en/youtube-renren.md#myrenren-mode) |
-| `Cmd+4` / `Ctrl+4` | **MyTV (`TVBox`)** | TVBox subscriptions (FongMi / alist-tvbox), plain JS sources without an engine, OpenList/WebDAV drives, pure-Go MKV multi-audio & embedded subtitles, M3U live TV, DLNA cast, and optional T3 spider engine | [MyTV / TVBox](guides/en/mytv-tvbox.md) |
-| `Cmd+5` / `Ctrl+5` | **Multi-Live (`MyLive`)** | Huya, Douyu, bilibili & Douyin pure-Go streams, five grid layouts (`1x1` to `2x2`), instant `#1` swap, 300% volume boost, WebSocket danmaku, and PiP cycling | [Multi-Live Hub](guides/en/mylive.md) |
-| `Cmd+6` / `Ctrl+6` | **Fanqie Novel (`MyFanqie`)** | Login-free free chapters, paragraph/chapter/book comments, 50–2000 WPM auto-read, cloud shelf & progress sync, offline/OpenAI TTS, split-pane reader, and custom sources | [Fanqie & Ximalaya](guides/en/fanqie-ximalaya.md) |
-| `Cmd+6` / `Ctrl+6` | **Ximalaya (`MyXimalaya`)** | Audiobooks & podcasts, track manuscripts, `nyx` cloud history resume, persistent bottom mini-bar while reading novels, and honest lite listen-time unlocking | [Fanqie & Ximalaya](guides/en/fanqie-ximalaya.md#myximalaya-mode-ximalaya) |
-| By manifest | **Plugin Market / Dongpian** | Pure-Go `moejs` TypeScript plugin runtime with on-demand install and updates; ships Dongpian plugin with fast startup, line fallback, and millisecond full danmaku | [Plugins & Dongpian](guides/en/plugins.md) |
-| By manifest | **Zhihu (`MyZhihu`, plugin)** | Zhihu Hot List, multi-answer Q&A reader, Zhuanlan articles, Pin photo galleries, and ZVideos with guest hot list, HD images, MP4 streams, comments, and QR/Cookie sign-in | [Plugins & Dongpian](guides/en/plugins.md#zhihu-myzhihu-plugin) |
+Live badges are driven by [UPSTREAM_EMBY_METRICS.json](UPSTREAM_EMBY_METRICS.json) and update automatically:
 
----
+![plugin version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fxiangye277%2FMyDouyin-Emby%2Fmain%2FUPSTREAM_EMBY_METRICS.json&query=%24.plugin_version&label=version&color=52B54B&style=flat-square)
+![version nodes](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fxiangye277%2FMyDouyin-Emby%2Fmain%2FUPSTREAM_EMBY_METRICS.json&query=%24.version_releases&label=version%20nodes&color=6E56CF&style=flat-square)
+![upstream commits](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fxiangye277%2FMyDouyin-Emby%2Fmain%2FUPSTREAM_EMBY_METRICS.json&query=%24.plugin_commits&label=upstream%20commits&color=0EA5E9&style=flat-square)
 
-## Quick download and installation
+### Why are there no install / usage counts?
 
-> [!TIP]
-> **Separate release tracks**: Desktop and mobile builds ship independently, published on GitHub Releases (`https://mydouyin.pages.dev/mydouyin/` redirects there), the [download website](https://mydouyin.pages.dev/#install), and GitHub Releases (`SHA256SUMS` included):
-> - **Desktop (macOS / Windows / Linux) & Linux Companion**: **[GitHub Desktop Latest (`releases/latest`)](https://github.com/margbug01/MyDouyin/releases/latest)**
-> - **Mobile (Android Phone / Tablet / TV `.apk` & iOS `.ipa`)**: **[GitHub Mobile Latest (`mobile-latest`)](https://github.com/margbug01/MyDouyin/releases/tag/mobile-latest)**
-> - **The app keeps failing to update** (desktop 0.3.32, mobile 0.4.11 or earlier, where GitHub cannot be reached): pick a mirror on the [download website](https://mydouyin.pages.dev/#install) and install over the old version once; settings and logins stay. Later versions switch mirrors by themselves, and Settings has an update source to choose.
+MyEmby is a **built-in plugin** shipped with MyDouyin. Neither upstream nor the plugin contains telemetry, and GitHub does not expose per-plugin install or runtime analytics. This repository therefore cannot report trustworthy upstream plugin installs or usage counts and does not substitute host download numbers for them:
 
-### 1. Desktop (macOS / Windows / Linux)
+- Upstream release downloads count the whole MyDouyin host application across platforms and assets, not plugin installs or usage.
+- What this repository can publish reliably is maintenance data: version releases, upstream plugin commits, related PRs/issues, automatic sync status, and record freshness.
+- If real usage analytics are ever needed, the upstream maintainer would need to add **opt-in, default-off, anonymized** metrics with a dedicated backend and clear privacy documentation. Until then, the project stays telemetry-free.
 
-- **macOS (13 Ventura or later)**: Download `mydouyin-<version>-arm64.dmg` (Apple Silicon) or `amd64.dmg` (Intel) and drag **MyDouyin.app** into `/Applications`. For unnotarized builds, allow in **System Settings > Privacy & Security** or run:
+## Compatibility client name (default off)
 
-```sh
-xattr -dr com.apple.quarantine /Applications/MyDouyin.app
-```
+Some Emby server owners restrict client names. Confirm the server rules before enabling this option; strict server policies may create account risk.
 
-- **Windows 10 / 11 (auto-detects x64 / ARM64)**: Download `mydouyin-setup-<version>-amd64.exe` / `arm64.exe`, or run the one-line PowerShell installer:
+- **Off by default**: requests use `Client="MyDouyin"`, `Device="MyDouyin"`, a stable random DeviceId, and the current plugin version.
+- **On 403 `CLIENT_BLOCKED`**:
+  - While off, the plugin does not silently retry, rename the client, or remember anything; it throws `ClientBlockedError` and points to the manual setting.
+  - When enabled, all Emby API requests and playback headers use `Client="Emby for Android"`. If that name is also blocked, the error says so and suggests contacting the server administrator.
+- **Scope**: only the `Client` field changes; `Device`, `DeviceId`, token, password, and plugin version are untouched.
+- **Persistence**: this is a plugin-level preference. It survives disconnect and is not scoped per server, so turn it off if you no longer need it.
 
-```powershell
-irm https://mydouyin.pages.dev/mydouyin/install.ps1 | iex
-```
+> [!WARNING]
+> Enabling this option is an informed manual compatibility choice, not silent bypassing of server restrictions. Use it only when the server administrator allows it.
 
-  No FFmpeg, yt-dlp, or HEIF extension is required. For Hongguo HEVC videos, click **One-click install** (`一键安装`) in the player to install Microsoft's free HEVC extension automatically.
+## Quick start
 
-- **Linux (`x86_64`, experimental)**: Download `.deb`, `.rpm`, or `.tar.gz`, or run (requires GTK3, WebKitGTK 4.1, and GStreamer plugins):
+MyEmby is bundled in MyDouyin at `internal/plugin/builtin/emby` and is included in both upstream `main` and this fork's `main`.
 
 ```sh
-curl -fsSL https://mydouyin.pages.dev/mydouyin/install.sh | sh
-```
-
-  Offline system TTS on Linux (for MyFanqie read-aloud) requires installing [Piper](https://github.com/rhasspy/piper) and a Chinese voice model (`.onnx`). System tray features (resident tray icon, close/minimize to tray, boss key) require `libayatana-appindicator3` (or `libappindicator3`); without it the app still runs, but tray hiding is disabled (under Wayland, compositors do not report window minimize events, so "minimize to tray" requires X11/XWayland or using "close to tray" instead).
-
-### 2. Android Phone / Tablet / TV and iOS (Mobile Release Track)
-
-**Direct downloads**: **[GitHub Mobile Latest (`mobile-latest`)](https://github.com/margbug01/MyDouyin/releases/tag/mobile-latest)** · **[Website Mirrors](https://mydouyin.pages.dev/#install)**
-
-- **Android Standard (Android 6.0+)**: Install `mydouyin-tv-<version>-universal.apk` if unsure, or the smaller `arm64-v8a` (64-bit) / `armeabi-v7a` (32-bit) build matching your OS ABI.
-- **Legacy Android 5.1 (API 22) TVs**: Install `mydouyin-tv-api22-<version>-<abi>.apk` (separate package `dev.margbug.mydouyin.tv.legacy`).
-- **iOS / iPadOS Unsigned Sideload (iOS / iPadOS 15.0+)**: Download `mydouyin-ios-<version>-unsigned.ipa` and sideload with TrollStore (including iOS 15.0–16.6.1 & iPadOS 16), SideStore, AltStore, or Sideloadly. Add `https://mydouyin.pages.dev/mydouyin/sidestore-source.json` as a SideStore / AltStore source.
-- Full ABI guide, TCL / Thunderbird TV installation steps, and companion pairing live in [Android & Companion guide](guides/en/android-tv-and-companion.md).
-
-### 3. Headless Docker companion server (NAS / Linux)
-
-Run 24/7 encrypted Android TV sync, 10-platform WebUI cookie/QR management, and built-in JRE 21 TVBox T3 spider execution without keeping a desktop PC awake (see [deploy/README.md](deploy/README.md)):
-
-```sh
-mkdir -p data && chown 10001:10001 data && docker compose up -d --build
-```
-
-Open `http://<NAS_IP>:43221` with the admin token from `./data/admin-token` (keep `43221` on LAN only; forward only `43220/tcp` for remote TVs).
-
----
-
-## Global features and shortcuts
-
-- **Same-process dual-window split screen**: Press `T` to split, then click **Pop out window** to move the side player or `MyLive` grid into an independent native window on a second monitor (`--new-window [mode]` via CLI) without multi-process WebView session conflicts.
-- **Stealth mode, Always on Top, and 0% background GPU**: Toggle Stealth mode from the player bar or a global hotkey to make the window transparent, click-through, and auto-paused whenever the pointer leaves; toggle pin with `Cmd+Shift+T` / `Ctrl+Shift+T`; Windows stops background GPU texture decoding 2 seconds after minimizing to tray.
-- **Loudness normalization and global AI subtitles**: Normalize audio loudness globally, set a persistent default playback speed, and connect a local `whisper-server` or OpenAI-compatible transcription API. Windows x64 also supports downloadable Whisper transcription and Qwen translation models for offline subtitles, with optional Vulkan GPU acceleration. See [local AI subtitle setup](guides/en/global-and-shortcuts.md#local-ai-subtitles-on-windows-x64).
-- **Shortcuts, CLI, and diagnostics**: Rebind shortcuts under **Settings > Shortcuts** (press `?` in-app), control playback without stealing focus (`mydouyin toggle / pause / next / prev / mute`), and export full diagnostics (HDR state, injected DLLs, process counters) via **Settings > Update > Copy**.
-
-See the complete shortcut table, CLI commands, Windows compatibility rendering mode, data paths, and FAQ in [Global features, shortcuts, and FAQ](guides/en/global-and-shortcuts.md).
-
----
-
-## Measured performance highlights
-
-Full benchmarks live in [PERFORMANCE.md](PERFORMANCE.md); release history lives in [CHANGELOG.md](CHANGELOG.md):
-
-- **~65 MB 1080p decode on macOS**: `AVPlayerLayer` cut `VTDecoderXPCService` physical memory from ~180 MB to ~65 MB.
-- **Zero persistent video disk writes on macOS**: `AVURLAssetUsesNoPersistentCacheKey` eliminates ~300 MB of temporary MP4 writes to `$TMPDIR/MediaCache` per 8 watched videos.
-- **Auto-freed helper pages**: Douyin's ~80 MB signing page destroys after 10 seconds idle; YouTube's hidden BotGuard/signature WebView destroys after 3 minutes idle.
-- **Fast startup and bounded lists**: Virtualized lists with 12-way cover download and 4-way decode releasing CPU pixels after GPU upload; `512 KiB` single-RTT Hongguo CENC probes; chunked RAM caching and 6-way multi-CDN bilibili DASH acceleration.
-
----
-
-## Build from source and test
-
-Requires **Go 1.27.3+** (invokes the bundled MyGo toolchain via `go tool mygo`):
-
-```sh
-# Run locally in development
+# Requires Go 1.27.3+; platform dependencies are documented in upstream README
+git clone https://github.com/xiangye277/MyDouyin-Emby.git
+cd MyDouyin-Emby
 go run .
-
-# Run unit tests and repository invariants
-go test -short . ./internal/...
 ```
 
-- **macOS cross-platform release build** (`darwin/arm64`, `darwin/amd64`, `windows/amd64`, `windows/arm64`, `linux/amd64`): `./scripts/build-release.sh` (retains the latest 1 `build.noindex/release-*` by default).
-- **Publish to Cloudflare R2 and GitHub Releases**: `./scripts/publish-release.sh` (pass `--r2-only` for R2 only).
-- **Windows local build (PowerShell 7)**: `./scripts/build-windows.ps1` (`-Arch amd64`, `-Arch arm64`, or `-Arch all`).
+1. Open **MyEmby** from the mode/plugin entry (search `emby` / `myemby`).
+2. In MyEmby settings enter your **server URL** (`http://192.168.1.10:8096`, `https://emby.example.com`, or a reverse-proxy subpath such as `https://example.com/emby`). The `/emby` prefix is probed automatically.
+3. Choose **Password** or **API key** authentication (API key mode can optionally bind a user ID/name; leave it empty to select an admin or the first available user).
+4. Click **Test and save connection**. On success, enable or hide libraries under **Synced libraries**.
+5. Optionally configure playback strategy, max bitrate, default audio/subtitle languages, danmaku, and a TMDB API key.
+6. If a server returns 403 `CLIENT_BLOCKED`, confirm the owner allows it, then manually enable **Compatibility client name** and test again.
 
----
+## Automation & records
 
-## Code signing policy (Windows)
+- All upstream sync and record updates run **in GitHub Actions on GitHub-hosted `ubuntu-latest` runners**, without depending on any local machine or local Git credentials.
+- Scheduled every 6 hours (`23 */6 * * *` UTC) and available via **Run workflow** (`workflow_dispatch`).
+- Uses the temporary GitHub `GITHUB_TOKEN` (`contents: write`) and commits as `github-actions[bot]`. It never force-pushes and never rewrites history.
+- If an upstream merge conflicts only on `README.md`, the fork's README is kept; conflicts in Emby source or other files abort the merge and leave `main` unchanged.
+- If code/resources change, `go test -short ./internal/plugin -count=1` and `go vet ./internal/plugin` must pass before pushing.
+- Records and observability:
+  - [EMBY_CHANGELOG.md](EMBY_CHANGELOG.md): human-curated versions, PR/issue index, and maintenance log.
+  - [UPSTREAM_EMBY_LOG.md](UPSTREAM_EMBY_LOG.md): auto-generated upstream snapshot.
+  - [UPSTREAM_EMBY_METRICS.json](UPSTREAM_EMBY_METRICS.json): machine-readable metrics for badges.
+  - [AUTOMATION_STATUS.md](AUTOMATION_STATUS.md): latest run result and link.
+  - `GITHUB_STEP_SUMMARY` on every run; optional failure webhook via repository secret `EMBY_SYNC_WEBHOOK_URL`.
 
-- **Attribution**: Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
-- **Signed artifacts**: Official Windows desktop executables (`MyDouyin.exe`) and NSIS installers (`mydouyin-setup-<version>-amd64.exe`, `mydouyin-setup-<version>-arm64.exe`).
-- **Build and approval process**: All signed Windows binaries are built exclusively from public source code on GitHub-hosted runners via [`.github/workflows/windows-sign.yml`](.github/workflows/windows-sign.yml); production signing (`release-signing`) requires maintainer review and approval.
-- **Team roles**: Committer, reviewer, and approver roles are held by repository maintainer `@margbug01`.
-- **Privacy policy**: MyDouyin collects zero telemetry and does not transmit user data to third-party servers. All credentials, watch history, and settings stay local unless the user explicitly configures WebDAV or LAN companion sync.
+Manual trigger:
 
----
+```sh
+gh workflow run emby-upstream-sync.yml -R xiangye277/MyDouyin-Emby --ref main
+```
 
-## Roadmap, contributing, and license
+## Development
 
-- **Roadmap**: Long-term platform plans live in [ROADMAP.md](ROADMAP.md).
-- **Issues & PRs**: Use the [issue form](https://github.com/margbug01/MyDouyin/issues/new/choose) (one issue per problem) and read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a PR. AI agents working on this repo must install [pstack](https://github.com/backnotprop/pstack) and load `poteto-mode`.
-- **Acknowledgements**: Built with [MyGo](https://github.com/egoist/mygo), [openhongguo](https://github.com/beilunyang/openhongguo) (and [J3n5en/openhongguo](https://github.com/J3n5en/openhongguo)), [purego](https://github.com/ebitengine/purego), [gen2brain/h265](https://github.com/gen2brain/h265), [FongMi/TV](https://github.com/FongMi/TV), [alist-tvbox](https://github.com/power721/alist-tvbox), [xiugou-tv](https://github.com/qfw66/xiugou-tv), and [moejs](https://github.com/MoeForge/moejs).
-- **Community**: [LINUX DO](https://linux.do).
-- **License**: Licensed under [Apache License 2.0](LICENSE).
+| Path | Purpose |
+| --- | --- |
+| `internal/plugin/builtin/emby/manifest.json` | Plugin manifest (id, version, capabilities, network rules, icon) |
+| `internal/plugin/builtin/emby/api.ts` | Emby API client, connection test, credential scoping, compatibility client name |
+| `internal/plugin/builtin/emby/plugin.ts` | Settings, channels, home, browse/search/detail, playback lines, subtitles, progress |
+| `internal/plugin/builtin/emby/danmu.ts` | Dandanplay / self-hosted `danmu_api` matching |
+| `internal/plugin/builtin/emby/tmdb.ts` | Optional TMDB metadata enrichment |
+| `internal/plugin/emby_plugin_test.go` | End-to-end plugin and compatibility-switch tests |
+
+```sh
+go test -short ./internal/plugin -run 'Emby' -count=1
+go test -short ./internal/plugin -run 'TestEmbyCompatClientIsOptIn|TestEmbyManifestBundleIconAndSeedMarket' -count=1 -v
+go vet ./internal/plugin
+```
+
+Keep files LF and update `manifest.json`, `PLUGIN_VERSION`, and related test assertions together when bumping the version. Follow upstream [CONTRIBUTING.md](CONTRIBUTING.md) for host-repo contributions.
+
+## About MyEmby
+
+- **Positioning**: a built-in Emby client plugin for MyDouyin that talks to user-owned Emby servers over the Emby HTTP API; not an official Emby client.
+- **Credits**: created and contributed to [MyDouyin](https://github.com/margbug01/MyDouyin) by [xiangye277](https://github.com/xiangye277); the reviewed revision from PR #1641 was merged upstream with `Co-authored-by` attribution. This fork continues Emby plugin maintenance, hardening, and upstream version records.
+- **Trademarks**: Emby is a trademark of Emby LLC. This project is not affiliated with Emby LLC. MyDouyin is maintained by `margbug01` and contributors.
+- **License**: [Apache License 2.0](LICENSE).
+- **Feedback**: please use upstream [Issues](https://github.com/margbug01/MyDouyin/issues/new/choose) and mention MyEmby / the Emby plugin.

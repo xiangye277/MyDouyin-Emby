@@ -8,15 +8,18 @@
 
 <p>原生 Emby 客户端插件 · 原片直连优先 · 字幕 / 音轨 / 弹幕 / TMDB</p>
 
+<p><strong>简体中文</strong> · <a href="README.en.md">English</a></p>
+
 <p>
-  <a href="internal/plugin/builtin/emby/manifest.json"><img src="https://img.shields.io/badge/version-0.1.6-52B54B?style=for-the-badge&amp;labelColor=0B0F19" alt="version 0.1.6"></a>
-  <a href="https://github.com/margbug01/MyDouyin"><img src="https://img.shields.io/badge/host-MyDouyin-111827?style=for-the-badge&amp;labelColor=52B54B" alt="host MyDouyin"></a>
+  <a href="https://github.com/xiangye277/MyDouyin-Emby/tree/emby-v0.1.6"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fxiangye277%2FMyDouyin-Emby%2Fmain%2FUPSTREAM_EMBY_METRICS.json&amp;query=%24.plugin_version&amp;label=version&amp;color=52B54B&amp;labelColor=0B0F19&amp;style=for-the-badge" alt="version"></a>
+  <a href="UPSTREAM_EMBY_LOG.md"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fxiangye277%2FMyDouyin-Emby%2Fmain%2FUPSTREAM_EMBY_METRICS.json&amp;query=%24.plugin_commits&amp;label=upstream%20commits&amp;color=6E56CF&amp;labelColor=0B0F19&amp;style=for-the-badge" alt="upstream commits"></a>
+  <a href="UPSTREAM_EMBY_LOG.md"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fxiangye277%2FMyDouyin-Emby%2Fmain%2FUPSTREAM_EMBY_METRICS.json&amp;query=%24.related_prs&amp;label=related%20PRs&amp;color=0EA5E9&amp;labelColor=0B0F19&amp;style=for-the-badge" alt="related PRs"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-2563EB?style=for-the-badge&amp;labelColor=0B0F19" alt="license Apache-2.0"></a>
-  <a href="UPSTREAM_EMBY_LOG.md"><img src="https://img.shields.io/badge/upstream-auto--recorded-6E56CF?style=for-the-badge&amp;labelColor=0B0F19" alt="upstream auto recorded"></a>
 </p>
 
 <p>
   <a href="https://github.com/xiangye277/MyDouyin-Emby/actions/workflows/emby-upstream-sync.yml"><img src="https://github.com/xiangye277/MyDouyin-Emby/actions/workflows/emby-upstream-sync.yml/badge.svg?branch=main" alt="Emby upstream sync"></a>
+  <a href="https://github.com/margbug01/MyDouyin"><img src="https://img.shields.io/badge/host-MyDouyin-111827?style=flat-square&amp;labelColor=52B54B" alt="host MyDouyin"></a>
   <a href="https://github.com/margbug01/MyDouyin"><img src="https://img.shields.io/badge/upstream-margbug01%2FMyDouyin-6B7280?style=flat-square" alt="upstream repository"></a>
   <a href="internal/plugin/builtin/emby/plugin.ts"><img src="https://img.shields.io/badge/source-plugin.ts-0EA5E9?style=flat-square" alt="plugin source"></a>
 </p>
@@ -50,6 +53,14 @@ MyEmby 是 MyDouyin 内置的 Emby 客户端插件，插件标识 `emby`，显�
 | 相关 PR / Issue | `6` PR / `8` Issue | 上游搜索自动统计（可能含间接相关项） |
 | 自动同步 | 每 6 小时 UTC + 手动触发 | [emby-upstream-sync.yml](.github/workflows/emby-upstream-sync.yml) |
 | 最近同步结果 | 见 [AUTOMATION_STATUS.md](AUTOMATION_STATUS.md) | 每次运行自动刷新 |
+
+实时指标徽章（自动读取 [UPSTREAM_EMBY_METRICS.json](UPSTREAM_EMBY_METRICS.json) 并刷新）：
+
+![plugin version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fxiangye277%2FMyDouyin-Emby%2Fmain%2FUPSTREAM_EMBY_METRICS.json&query=%24.plugin_version&label=version&color=52B54B&style=flat-square)
+![version nodes](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fxiangye277%2FMyDouyin-Emby%2Fmain%2FUPSTREAM_EMBY_METRICS.json&query=%24.version_releases&label=version%20nodes&color=6E56CF&style=flat-square)
+![upstream commits](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fxiangye277%2FMyDouyin-Emby%2Fmain%2FUPSTREAM_EMBY_METRICS.json&query=%24.plugin_commits&label=upstream%20commits&color=0EA5E9&style=flat-square)
+![related PRs](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fxiangye277%2FMyDouyin-Emby%2Fmain%2FUPSTREAM_EMBY_METRICS.json&query=%24.related_prs&label=related%20PRs&color=F59E0B&style=flat-square)
+![related issues](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fxiangye277%2FMyDouyin-Emby%2Fmain%2FUPSTREAM_EMBY_METRICS.json&query=%24.related_issues&label=related%20issues&color=10B981&style=flat-square)
 
 ### 为什么没有“安装次数 / 使用次数”？
 
@@ -281,7 +292,7 @@ go vet ./internal/plugin
 | 触发方式 | 每 6 小时 `23 */6 * * *` UTC 定时运行；也可在 Actions 页面点击 **Run workflow**（`workflow_dispatch`） |
 | 使用凭据 | GitHub 自动注入的临时 `GITHUB_TOKEN`（`contents: write`），不使用本机 PAT 或 Git 凭据 |
 | 提交身份 | `github-actions[bot]`，自动提交并推送到本仓库 `main` |
-| 自动生成文件 | [UPSTREAM_EMBY_LOG.md](UPSTREAM_EMBY_LOG.md)（由 [update_emby_records.mjs](.github/scripts/update_emby_records.mjs) 生成，请勿手改） |
+| 自动生成文件 | [UPSTREAM_EMBY_LOG.md](UPSTREAM_EMBY_LOG.md)（由 [update_emby_records.mjs](.github/scripts/update_emby_records.mjs) 生成，请勿手改）与 [UPSTREAM_EMBY_METRICS.json](UPSTREAM_EMBY_METRICS.json)（供动态徽章/统计读取） |
 | 人工维护内容 | [EMBY_CHANGELOG.md](EMBY_CHANGELOG.md)、README、Emby 源码加固等不会被自动化覆盖 |
 | 运行摘要 | 每次运行写入 GitHub `GITHUB_STEP_SUMMARY`：触发方式、时间、结果、main 前后 SHA、上游记录版本与运行链接 |
 | 运行状态文件 | [AUTOMATION_STATUS.md](AUTOMATION_STATUS.md)：独立的 `status` job 在每次运行（成功或失败）后刷新，记录最近运行结果与链接 |

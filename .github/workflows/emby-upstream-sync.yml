@@ -82,8 +82,8 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          node .github/scripts/update_emby_records.mjs --upstream-ref upstream/main --output UPSTREAM_EMBY_LOG.md
-          git add UPSTREAM_EMBY_LOG.md
+          node .github/scripts/update_emby_records.mjs --upstream-ref upstream/main --output UPSTREAM_EMBY_LOG.md --metrics-output UPSTREAM_EMBY_METRICS.json
+          git add UPSTREAM_EMBY_LOG.md UPSTREAM_EMBY_METRICS.json
           if ! git diff --cached --quiet; then
             git commit -m "docs(emby): refresh upstream Emby records"
           fi
