@@ -55,11 +55,20 @@ jobs:
             echo "merged=true" >> "$GITHUB_OUTPUT"
           else
             echo "::group::Conflicting files"
-            git diff --name-only --diff-filter=U || true
+            CONFLICTS="$(git diff --name-only --diff-filter=U | sort | tr '\n' ' ' | sed 's/ $//')"
+            echo "conflicts=$CONFLICTS"
             echo "::endgroup::"
-            git merge --abort || true
-            echo "::error::Upstream merge conflict: maintenance main was not changed. Resolve the conflict locally and push, then re-run this workflow."
-            exit 1
+            if [ "$CONFLICTS" = "README.md" ]; then
+              echo "Upstream README changed; keeping the maintenance README and continuing the merge."
+              git checkout --ours README.md
+              git add README.md
+              git commit --no-edit -m "chore(sync): merge upstream main ($(git rev-parse --short upstream/main))"
+              echo "merged=true" >> "$GITHUB_OUTPUT"
+            else
+              git merge --abort || true
+              echo "::error::Upstream merge conflict: maintenance main was not changed. Conflicting files: $CONFLICTS. Resolve locally, push, then re-run this workflow."
+              exit 1
+            fi
           fi
 
       - name: Set up Node for record script

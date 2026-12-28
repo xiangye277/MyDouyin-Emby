@@ -60,6 +60,7 @@
 | 2026-12-22 | [`01363898`](https://github.com/margbug01/MyDouyin/commit/01363898) | xiangye277 | `internal/app/plugin_player.go`、`plugin_tracks.go` | Emby 字幕遵循默认字幕语言，并回退到内嵌字幕轨 | PR #1363 |
 | 2026-12-22 | [`7ede8db4`](https://github.com/margbug01/MyDouyin/commit/7ede8db4) | marg | `internal/app/plugin_player.go`、`plugin_tracks.go` | 回退字幕按语言匹配并保留用户手动选择 | PR #1363 |
 | 2026-12-22 | [`beb8922a`](https://github.com/margbug01/MyDouyin/commit/beb8922a) | marg | 插件播放 / host / 测试 | 合并 MyEmby 播放修复：`/Videos` 路径、完整剧集列表、CDN 流源（含 `host_http.go`、`emby_cdn_1362_test.go` 等） | #1356 #1358 #1362 |
+| 2026-12-23 | [`803f99a7`](https://github.com/margbug01/MyDouyin/commit/803f99a7) | marg | `internal/media/mkv_fmp4.go`、`mkv_pcm_flac.go`、`mkv_tracks.go` | 合并 PR #1370：MKV 整数 PCM 音轨无损转封装为 fMP4 内的 FLAC，修复 MyEmby 播放 PCM 音轨失败 | issue #1354 / PR #1370 |
 | 2026-12-24 | [`286cac04`](https://github.com/margbug01/MyDouyin/commit/286cac04) | marg | `internal/media/proxy.go` 等 | Emby Static 直连探测收紧为 256 KiB、大跨度 Range 按 4 MiB 分窗流式回源 | issue #1441 |
 | 2026-12-25 | [`52f61462`](https://github.com/margbug01/MyDouyin/commit/52f61462) | marg | `internal/app/plugin_player.go`、Windows 媒体层 | Windows 插件视频支持 CPU 软解兜底；诊断日志增加画面帧率 | issue #1441 |
 
@@ -77,11 +78,13 @@
 | [#1351](https://github.com/margbug01/MyDouyin/issues/1351) | issue / closed | xiangye277 | [功能建议] Emby 剧集集数显示统一为「第 N 季 第 M 集 / 第 M 集」 | `b1406c28` |
 | [#1352](https://github.com/margbug01/MyDouyin/issues/1352) | issue / closed | xiangye277 | [功能建议] Emby 卡片按剧目类型显示 电视剧 / 电影 / 动漫 / 纪录片 / 综艺 | `dfb61d63` |
 | [#1353](https://github.com/margbug01/MyDouyin/issues/1353) | issue / closed | xiangye277 | [功能建议] Emby 播放线路标签显示简洁剧目规格 | `5136a0f1` |
+| [#1354](https://github.com/margbug01/MyDouyin/issues/1354) | issue / closed | xiangye277 | [问题反馈] MyEmby 播放《漫长的季节》所有线路都失败：MKV 音轨为 PCM，内置播放器不支持 | `803f99a7`（PR #1370） |
 | [#1355](https://github.com/margbug01/MyDouyin/issues/1355) | issue / closed | xiangye277 | [问题反馈] MyEmby 播放《漫长的季节》没有字幕：只有 PGS 图形字幕 | 媒体层 `19369593` |
 | [#1356](https://github.com/margbug01/MyDouyin/pull/1356) | PR / closed | xiangye277 | fix(emby): use /Videos path for direct-play and HLS stream URLs | `01bae8f1`（并入 `beb8922a`） |
 | [#1358](https://github.com/margbug01/MyDouyin/pull/1358) | PR / closed | xiangye277 | fix(emby): list all series episodes when opening an episode card | `7f2e2dc4`、`529e90ff`（并入 `beb8922a`） |
 | [#1362](https://github.com/margbug01/MyDouyin/pull/1362) | PR / closed | chnanan007 | fix(emby): authorize CDN stream origins during playback | `4698ac42`（并入 `beb8922a`） |
 | [#1363](https://github.com/margbug01/MyDouyin/pull/1363) | PR / closed | chnanan007 | fix(app): honor default subtitle language and fall back to embedded subtitles | `01363898`、`7ede8db4` |
+| [#1370](https://github.com/margbug01/MyDouyin/pull/1370) | PR / merged | smysle | fix(media): remux MKV integer PCM tracks to lossless verbatim FLAC in fMP4 | `803f99a7`（合并提交，`2026-12-23`） |
 | [#1441](https://github.com/margbug01/MyDouyin/issues/1441) | issue / **open** | shineben | [Bug] MyTV/Emby 内置播放器播放 HEVC 10-bit 长视频卡死：本地桥接发出近 1GB Range | `164601d3`、`286cac04`、`52f61462`；issue 本身仍未关闭 |
 | [#1641](https://github.com/margbug01/MyDouyin/pull/1641) | PR / closed | xiangye277 | fix(emby): 兼容 CLIENT_BLOCKED 服务器回退到允许的客户端名 | 维护者按评审调整后以 `ddc5a5f3` 合入并保留 `Co-authored-by`；原 PR 已关闭，本仓库修订分支为 `fix/emby-client-blocked-403` |
 
@@ -115,6 +118,8 @@
 | 2026-12-28 14:51 | `main` → [`a4739b2`](https://github.com/xiangye277/MyDouyin-Emby/commit/a4739b2) | 重写 README 为 MyEmby 专属说明；同步仓库 About 描述、主页与 Topics |
 | 2026-12-28 | PR #1641 评论 | 回复维护者：致歉未能及时回复，说明已按意见更新分支，并感谢上游在 `main` 合入调整版及保留归属 |
 | 2026-12-28 | 本文件 | 新增 `EMBY_CHANGELOG.md`（上游提交、PR/issue、CHANGELOG 与版本历史）；README 增加版本记录摘要与入口 |
+| 2026-12-28 15:26 | `main` → [`2bac96f`](https://github.com/xiangye277/MyDouyin-Emby/commit/2bac96f) | 新增自动化工作流 `.github/workflows/emby-upstream-sync.yml`、记录脚本 `.github/scripts/update_emby_records.mjs`、自动记录文件 `UPSTREAM_EMBY_LOG.md` 与文档入口 |
+| 2026-12-28 15:27 | `main` → [`0c3368e`](https://github.com/xiangye277/MyDouyin-Emby/commit/0c3368e) | 首次手动触发工作流成功：生成真实 `UPSTREAM_EMBY_LOG.md` 并自动提交；之后按 `23 */6 * * *` 定时运行 |
 
 ---
 
@@ -152,7 +157,7 @@ GET https://api.github.com/repos/margbug01/MyDouyin/issues/<编号>   # 有 pull
 ## 八、自动化同步说明
 
 - 工作流：`.github/workflows/emby-upstream-sync.yml`，每 6 小时定时运行（UTC `23 */6 * * *`），也支持 `workflow_dispatch` 手动触发；使用 `actions/checkout` 拉取本仓库 `main`，再 `git fetch` 上游 `margbug01/MyDouyin` 的 `main`。
-- 上游同步：仅当 `upstream/main` 不在当前 `main` 历史中时执行 `git merge --no-ff --no-edit upstream/main`，保留本维护仓库的加固与文档提交；**不使用强制推送、不改写历史**。若合并冲突则 `git merge --abort`，本仓库 `main` 保持原样并使工作流失败提示人工处理。
+- 上游同步：仅当 `upstream/main` 不在当前 `main` 历史中时执行 `git merge --no-ff --no-edit upstream/main`，保留本维护仓库的加固与文档提交；**不使用强制推送、不改写历史**。若冲突仅涉及 `README.md`，保留本维护仓库的 README 并继续合并；若涉及插件源码等其它文件，则 `git merge --abort`，本仓库 `main` 保持原样并使工作流失败提示人工处理。
 - 记录刷新：脚本 `.github/scripts/update_emby_records.mjs` 从 Git 历史与 GitHub 搜索 API 生成 [UPSTREAM_EMBY_LOG.md](UPSTREAM_EMBY_LOG.md)（插件版本历史、插件目录主线提交、目录外 Emby 关键词命中提交、相关 PR/issue 状态、上游 CHANGELOG 命中）；无变化不会产生提交。
 - 门禁：若本次同步改动了代码/资源（`go.mod`、`go.sum`、`internal/`、`ios/`、`android/`、`tv/`、`resources/`、`cmd/`），先运行 `go test -short ./internal/plugin -count=1` 与 `go vet ./internal/plugin`，通过后才推送；仅文档/记录变化时跳过 Go 测试。
 - 推送：推送前确认远端 `main` 仍等于本次运行开始时的提交，再执行普通 `git push origin HEAD:main`（快进，不使用 `--force`）；如主分支在运行期间被人工维护提交更新，则本次不推送并等待下一轮。

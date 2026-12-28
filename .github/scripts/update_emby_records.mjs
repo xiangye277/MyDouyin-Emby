@@ -182,15 +182,27 @@ let prIssueRows = [];
 let prIssueError = "";
 if (!skipApi) {
   try {
-    const q = encodeURIComponent(`repo:${upstreamRepo} emby`);
     const items = [];
-    for (let page = 1; page <= 5; page++) {
-      const data = await getGitHub(
-        `https://api.github.com/search/issues?q=${q}&per_page=100&page=${page}&sort=updated&order=desc`,
-      );
-      const pageItems = Array.isArray(data.items) ? data.items : [];
-      items.push(...pageItems);
-      if (items.length >= data.total_count || pageItems.length < 100) break;
+    const queries = [
+      `repo:${upstreamRepo} is:pr emby`,
+      `repo:${upstreamRepo} is:issue emby in:title`,
+      `repo:${upstreamRepo} is:issue MyEmby in:title`,
+    ];
+    for (const rawQuery of queries) {
+      const q = encodeURIComponent(rawQuery);
+      const seenInQuery = new Set();
+      for (let page = 1; page <= 5; page++) {
+        const data = await getGitHub(
+          `https://api.github.com/search/issues?q=${q}&per_page=100&page=${page}&sort=updated&order=desc`,
+        );
+        const pageItems = Array.isArray(data.items) ? data.items : [];
+        for (const item of pageItems) {
+          if (seenInQuery.has(item.number)) continue;
+          seenInQuery.add(item.number);
+          items.push(item);
+        }
+        if (seenInQuery.size >= data.total_count || pageItems.length < 100) break;
+      }
     }
     const seen = new Set();
     for (const item of items) {
@@ -255,7 +267,7 @@ else lines.push("| — | — | — | — | 无命中 | — |");
 lines.push("");
 lines.push("## 四、上游 Emby 相关 PR / issue（GitHub 搜索自动）");
 lines.push("");
-lines.push("搜索条件：`repo:" + upstreamRepo + " emby`，按更新时间排序；命中可能包含间接相关项，请以链接内容与人工索引为准。");
+lines.push("搜索条件：PR 使用 `is:pr emby`；Issue 使用 `is:issue emby in:title` 与 `is:issue MyEmby in:title`。PR 搜索可能包含间接相关项（例如媒体层的 #1370），请以链接内容与人工索引为准。");
 lines.push("");
 if (prIssueError) {
   lines.push(`> 本次自动获取 PR / issue 状态失败：${cell(prIssueError)}。其余记录不受影响，下一次运行会重试。`);
