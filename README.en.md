@@ -10,19 +10,7 @@
 
 <p><a href="README.md">简体中文</a> · <strong>English</strong></p>
 
-<p>
-  <a href="https://github.com/xiangye277/MyDouyin-Emby/tree/emby-v0.1.6"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fxiangye277%2FMyDouyin-Emby%2Fmain%2FUPSTREAM_EMBY_METRICS.json&amp;query=%24.plugin_version&amp;label=version&amp;color=52B54B&amp;labelColor=0B0F19&amp;style=for-the-badge" alt="version"></a>
-  <a href="UPSTREAM_EMBY_LOG.md"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fxiangye277%2FMyDouyin-Emby%2Fmain%2FUPSTREAM_EMBY_METRICS.json&amp;query=%24.plugin_commits&amp;label=upstream%20commits&amp;color=6E56CF&amp;labelColor=0B0F19&amp;style=for-the-badge" alt="upstream commits"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-2563EB?style=for-the-badge&amp;labelColor=0B0F19" alt="license Apache-2.0"></a>
-</p>
-
-<p>
-  <a href="https://github.com/xiangye277/MyDouyin-Emby/actions/workflows/emby-upstream-sync.yml"><img src="https://github.com/xiangye277/MyDouyin-Emby/actions/workflows/emby-upstream-sync.yml/badge.svg?branch=main" alt="Emby upstream sync"></a>
-  <a href="https://github.com/margbug01/MyDouyin"><img src="https://img.shields.io/badge/host-MyDouyin-111827?style=flat-square&amp;labelColor=52B54B" alt="host MyDouyin"></a>
-  <a href="internal/plugin/builtin/emby/plugin.ts"><img src="https://img.shields.io/badge/source-plugin.ts-0EA5E9?style=flat-square" alt="plugin source"></a>
-</p>
-
-<sub><a href="#quick-start">Quick start</a> · <a href="#project-data--stats">Data &amp; stats</a> · <a href="#highlights">Highlights</a> · <a href="EMBY_CHANGELOG.md">Version history</a> · <a href="https://github.com/margbug01/MyDouyin/issues/new/choose">Feedback</a></sub>
+<sub><a href="#quick-start">Quick start</a> · <a href="#project-data--stats">Data &amp; stats</a> · <a href="#highlights">Highlights</a> · <a href="EMBY_CHANGELOG.md">Version history</a> · <a href="README.md#界面预览">界面预览（中文）</a> · <a href="https://github.com/margbug01/MyDouyin/issues/new/choose">Feedback</a></sub>
 
 </div>
 
@@ -53,11 +41,7 @@ It is not a standalone app and does not embed a browser. For the complete Chines
 | Related PRs / issues | `6` PRs / `8` issues | Automatic GitHub search (may include indirectly related items) |
 | Automatic sync | Every 6 hours UTC + manual dispatch | `emby-upstream-sync.yml` |
 
-Live badges are driven by [UPSTREAM_EMBY_METRICS.json](UPSTREAM_EMBY_METRICS.json) and update automatically:
-
-![plugin version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fxiangye277%2FMyDouyin-Emby%2Fmain%2FUPSTREAM_EMBY_METRICS.json&query=%24.plugin_version&label=version&color=52B54B&style=flat-square)
-![version nodes](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fxiangye277%2FMyDouyin-Emby%2Fmain%2FUPSTREAM_EMBY_METRICS.json&query=%24.version_releases&label=version%20nodes&color=6E56CF&style=flat-square)
-![upstream commits](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fxiangye277%2FMyDouyin-Emby%2Fmain%2FUPSTREAM_EMBY_METRICS.json&query=%24.plugin_commits&label=upstream%20commits&color=0EA5E9&style=flat-square)
+Live numeric metrics are available in [UPSTREAM_EMBY_METRICS.json](UPSTREAM_EMBY_METRICS.json); the single unified badge dashboard is displayed on the Chinese [README.md](README.md#项目数据与统计).
 
 ### Why are there no install / usage counts?
 

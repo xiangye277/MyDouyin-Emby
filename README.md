@@ -11,17 +11,20 @@
 <p><strong>简体中文</strong> · <a href="README.en.md">English</a></p>
 
 <p>
-  <a href="https://github.com/xiangye277/MyDouyin-Emby/tree/emby-v0.1.6"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fxiangye277%2FMyDouyin-Emby%2Fmain%2FUPSTREAM_EMBY_METRICS.json&amp;query=%24.plugin_version&amp;label=version&amp;color=52B54B&amp;labelColor=0B0F19&amp;style=for-the-badge" alt="version"></a>
-  <a href="UPSTREAM_EMBY_LOG.md"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fxiangye277%2FMyDouyin-Emby%2Fmain%2FUPSTREAM_EMBY_METRICS.json&amp;query=%24.plugin_commits&amp;label=upstream%20commits&amp;color=6E56CF&amp;labelColor=0B0F19&amp;style=for-the-badge" alt="upstream commits"></a>
-  <a href="UPSTREAM_EMBY_LOG.md"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fxiangye277%2FMyDouyin-Emby%2Fmain%2FUPSTREAM_EMBY_METRICS.json&amp;query=%24.related_prs&amp;label=related%20PRs&amp;color=0EA5E9&amp;labelColor=0B0F19&amp;style=for-the-badge" alt="related PRs"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-2563EB?style=for-the-badge&amp;labelColor=0B0F19" alt="license Apache-2.0"></a>
+  <a href="https://github.com/xiangye277/MyDouyin-Emby/tree/emby-v0.1.6"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fxiangye277%2FMyDouyin-Emby%2Fmain%2FUPSTREAM_EMBY_METRICS.json&amp;query=%24.plugin_version&amp;label=%E6%8F%92%E4%BB%B6%E7%89%88%E6%9C%AC&amp;color=52B54B&amp;labelColor=0B0F19&amp;style=for-the-badge" alt="插件版本"></a>
+  <a href="UPSTREAM_EMBY_LOG.md"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fxiangye277%2FMyDouyin-Emby%2Fmain%2FUPSTREAM_EMBY_METRICS.json&amp;query=%24.version_releases&amp;label=%E7%89%88%E6%9C%AC%E8%8A%82%E7%82%B9&amp;color=6E56CF&amp;labelColor=0B0F19&amp;style=for-the-badge" alt="版本节点"></a>
+  <a href="UPSTREAM_EMBY_LOG.md"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fxiangye277%2FMyDouyin-Emby%2Fmain%2FUPSTREAM_EMBY_METRICS.json&amp;query=%24.plugin_commits&amp;label=%E4%B8%8A%E6%B8%B8%E6%8F%90%E4%BA%A4&amp;color=0EA5E9&amp;labelColor=0B0F19&amp;style=for-the-badge" alt="上游提交"></a>
+  <a href="UPSTREAM_EMBY_LOG.md"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fxiangye277%2FMyDouyin-Emby%2Fmain%2FUPSTREAM_EMBY_METRICS.json&amp;query=%24.related_prs&amp;label=%E7%9B%B8%E5%85%B3%20PR&amp;color=F59E0B&amp;labelColor=0B0F19&amp;style=for-the-badge" alt="相关 PR"></a>
+  <a href="UPSTREAM_EMBY_LOG.md"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fxiangye277%2FMyDouyin-Emby%2Fmain%2FUPSTREAM_EMBY_METRICS.json&amp;query=%24.related_issues&amp;label=%E7%9B%B8%E5%85%B3%20Issue&amp;color=10B981&amp;labelColor=0B0F19&amp;style=for-the-badge" alt="相关 Issue"></a>
+  <a href="UPSTREAM_EMBY_LOG.md"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fxiangye277%2FMyDouyin-Emby%2Fmain%2FUPSTREAM_EMBY_METRICS.json&amp;query=%24.changelog_hits&amp;label=%E6%9B%B4%E6%96%B0%E6%97%A5%E5%BF%97%E5%91%BD%E4%B8%AD&amp;color=E879F9&amp;labelColor=0B0F19&amp;style=for-the-badge" alt="更新日志命中"></a>
+  <a href="UPSTREAM_EMBY_LOG.md"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fxiangye277%2FMyDouyin-Emby%2Fmain%2FUPSTREAM_EMBY_METRICS.json&amp;query=%24.upstream_date&amp;label=%E4%B8%8A%E6%B8%B8%E6%97%A5%E6%9C%9F&amp;color=6B7280&amp;labelColor=0B0F19&amp;style=for-the-badge" alt="上游日期"></a>
 </p>
 
 <p>
   <a href="https://github.com/xiangye277/MyDouyin-Emby/actions/workflows/emby-upstream-sync.yml"><img src="https://github.com/xiangye277/MyDouyin-Emby/actions/workflows/emby-upstream-sync.yml/badge.svg?branch=main" alt="Emby upstream sync"></a>
-  <a href="https://github.com/margbug01/MyDouyin"><img src="https://img.shields.io/badge/host-MyDouyin-111827?style=flat-square&amp;labelColor=52B54B" alt="host MyDouyin"></a>
-  <a href="https://github.com/margbug01/MyDouyin"><img src="https://img.shields.io/badge/upstream-margbug01%2FMyDouyin-6B7280?style=flat-square" alt="upstream repository"></a>
-  <a href="internal/plugin/builtin/emby/plugin.ts"><img src="https://img.shields.io/badge/source-plugin.ts-0EA5E9?style=flat-square" alt="plugin source"></a>
+  <a href="https://github.com/margbug01/MyDouyin"><img src="https://img.shields.io/badge/%E5%AE%BF%E4%B8%BB-MyDouyin-111827?style=flat-square&amp;labelColor=0B0F19" alt="宿主 MyDouyin"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/%E8%AE%B8%E5%8F%AF%E8%AF%81-Apache--2.0-2563EB?style=flat-square&amp;labelColor=0B0F19" alt="许可证 Apache-2.0"></a>
+  <a href="internal/plugin/builtin/emby/plugin.ts"><img src="https://img.shields.io/badge/%E6%BA%90%E7%A0%81-plugin.ts-0EA5E9?style=flat-square&amp;labelColor=0B0F19" alt="插件源码"></a>
 </p>
 
 <sub><a href="#快速开始">快速开始</a> · <a href="#项目数据与统计">数据与统计</a> · <a href="#核心亮点">核心亮点</a> · <a href="#功能特性">功能特性</a> · <a href="#设置项参考">设置项</a> · <a href="#常见问题">FAQ</a> · <a href="EMBY_CHANGELOG.md">上游记录</a> · <a href="https://github.com/margbug01/MyDouyin/issues/new/choose">问题反馈</a></sub>
@@ -54,13 +57,7 @@ MyEmby 是 MyDouyin 内置的 Emby 客户端插件，插件标识 `emby`，显�
 | 自动同步 | 每 6 小时 UTC + 手动触发 | [emby-upstream-sync.yml](.github/workflows/emby-upstream-sync.yml) |
 | 最近同步结果 | 见 [AUTOMATION_STATUS.md](AUTOMATION_STATUS.md) | 每次运行自动刷新 |
 
-实时指标徽章（自动读取 [UPSTREAM_EMBY_METRICS.json](UPSTREAM_EMBY_METRICS.json) 并刷新）：
-
-![plugin version](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fxiangye277%2FMyDouyin-Emby%2Fmain%2FUPSTREAM_EMBY_METRICS.json&query=%24.plugin_version&label=version&color=52B54B&style=flat-square)
-![version nodes](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fxiangye277%2FMyDouyin-Emby%2Fmain%2FUPSTREAM_EMBY_METRICS.json&query=%24.version_releases&label=version%20nodes&color=6E56CF&style=flat-square)
-![upstream commits](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fxiangye277%2FMyDouyin-Emby%2Fmain%2FUPSTREAM_EMBY_METRICS.json&query=%24.plugin_commits&label=upstream%20commits&color=0EA5E9&style=flat-square)
-![related PRs](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fxiangye277%2FMyDouyin-Emby%2Fmain%2FUPSTREAM_EMBY_METRICS.json&query=%24.related_prs&label=related%20PRs&color=F59E0B&style=flat-square)
-![related issues](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fxiangye277%2FMyDouyin-Emby%2Fmain%2FUPSTREAM_EMBY_METRICS.json&query=%24.related_issues&label=related%20issues&color=10B981&style=flat-square)
+> 实时指标徽章已全部集中在页面顶部的徽章面板，并自动读取 [UPSTREAM_EMBY_METRICS.json](UPSTREAM_EMBY_METRICS.json) 刷新；下表为 2026-12-28 的静态快照与数据口径说明。
 
 ### 为什么没有“安装次数 / 使用次数”？
 
@@ -77,6 +74,33 @@ MyEmby 是 MyDouyin 的**内置插件**，上游与插件均不包含遥测；Gi
 | 原生集成 | 播放管线 | 发现与管理 | 隐私可控 |
 | :--- | :--- | :--- | :--- |
 | 复用 MyDouyin 的窗口、播放器与设置页，不起浏览器、不另装客户端 | 原片直连优先；HLS 1080p / 720p 回退；多音轨与字幕按语言偏好自动选中 | 继续观看、接下来播放、最近添加；多条件筛选、搜索联想、详情与合集 | 凭证进入宿主安全存储并按 origin 隔离；无遥测；兼容客户端名默认关闭 |
+
+## 界面预览
+
+> 以下为按 MyEmby 插件代码与 MyDouyin 视觉风格绘制的界面预览示意，非真实运行截图；实际界面以 MyDouyin 对应版本为准。点击图片查看 1600×1000 原图。
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <a href="docs/screenshots/emby-home.png"><img src="docs/screenshots/emby-home.png" width="100%" alt="MyEmby 首页界面预览"></a><br>
+      <sub><b>首页</b> · 继续观看 / 接下来播放 / 最近添加</sub>
+    </td>
+    <td width="50%" align="center">
+      <a href="docs/screenshots/emby-detail.png"><img src="docs/screenshots/emby-detail.png" width="100%" alt="MyEmby 剧集详情界面预览"></a><br>
+      <sub><b>剧集详情</b> · 选集列表、观看进度、TMDB 演职员</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <a href="docs/screenshots/emby-player.png"><img src="docs/screenshots/emby-player.png" width="100%" alt="MyEmby 播放线路界面预览"></a><br>
+      <sub><b>播放与线路</b> · 原片直连 / HLS 转码、音轨、字幕、弹幕</sub>
+    </td>
+    <td width="50%" align="center">
+      <a href="docs/screenshots/emby-settings.png"><img src="docs/screenshots/emby-settings.png" width="100%" alt="MyEmby 设置界面预览"></a><br>
+      <sub><b>MyEmby 设置</b> · 连接、兼容客户端名、媒体库与播放偏好</sub>
+    </td>
+  </tr>
+</table>
 
 ## 功能特性
 
@@ -283,7 +307,7 @@ go vet ./internal/plugin
 
 上游同步与 Emby 记录刷新全部由 **GitHub Actions 在云端** 完成，不依赖本地电脑、本地常驻脚本或本机 Git 凭据。
 
-运行状态：[![Emby upstream sync](https://github.com/xiangye277/MyDouyin-Emby/actions/workflows/emby-upstream-sync.yml/badge.svg?branch=main)](https://github.com/xiangye277/MyDouyin-Emby/actions/workflows/emby-upstream-sync.yml)
+运行状态与最近结果见 [AUTOMATION_STATUS.md](AUTOMATION_STATUS.md)；工作流运行徽章已集中显示在页面顶部徽章面板。
 
 | 项目 | 说明 |
 | --- | --- |
