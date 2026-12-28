@@ -9,6 +9,8 @@ import {
   buildEmbyHeaders,
   cacheItemSummary,
   calcProgressPercent,
+  ClientBlockedError,
+  COMPAT_CLIENT_NAME,
   disconnectAll,
   dropDraftSecretsForOtherServer,
   EmbyItem,
@@ -30,7 +32,6 @@ import {
   getLibraries,
   getOrCreateDeviceId,
   getPrefs,
-  isCompatOrigin,
   landscapeThumbUrl,
   normalizeBaseUrl,
   parseJSON,
@@ -630,6 +631,15 @@ export function settingsSchema() {
   }
 
   connFields.push({
+    key: "compat_client",
+    kind: "toggle",
+    label: "兼容客户端名",
+    description: `仅当服务器拦截 MyDouyin（CLIENT_BLOCKED）时按需开启：改以「${COMPAT_CLIENT_NAME}」的名义访问，是否允许请先确认服主规则`,
+    bool_value: prefs.compatClient,
+    action_id: "set_compat_client",
+  });
+
+  connFields.push({
     key: "test_and_save",
     kind: "button",
     label: "连接验证",
@@ -836,6 +846,18 @@ export async function callAction(actionId: string, payload: Record<string, strin
     draft.apiUserId = payloadVal(data, "value", "api_user_id", "apiUserId").trim();
     setDraftConn(draft);
     return { message: "已暂存绑定用户", reload: false, schema: settingsSchema() };
+  }
+
+  if (act === "set_compat_client") {
+    const prefs = getPrefs();
+    const raw = payloadVal(data, "value", "enabled", "bool_value", "compat_client");
+    prefs.compatClient = raw !== "" ? parseBoolFlag(raw) : !prefs.compatClient;
+    setPrefs(prefs);
+    return {
+      message: prefs.compatClient ? "已开启兼容客户端名" : "已关闭兼容客户端名",
+      reload: true,
+      schema: settingsSchema(),
+    };
   }
 
   if (act === "test_and_save") {
@@ -1051,6 +1073,13 @@ export async function channels(): Promise<ChannelSpec[]> {
   return out;
 }
 
+// A row that fails is left out of the home page, but a blocked client name fails
+// them all: the page says why instead of coming up empty.
+function emptyUnlessBlocked(e: unknown): EmbyItemsResponse {
+  if (e instanceof ClientBlockedError) throw e;
+  return { Items: [] };
+}
+
 export async function homeFeed(_cursor: string) {
   const conn = getActiveConn();
   if (!conn) {
@@ -1063,10 +1092,10 @@ export async function homeFeed(_cursor: string) {
   const [resumeRes, nextUpRes] = await Promise.all([
     embyRequest<EmbyItemsResponse>(conn, `/Users/${encodeURIComponent(conn.userId)}/Items/Resume`, {
       query: { Limit: 12, Recursive: true, Fields: DEFAULT_ITEM_FIELDS, MediaTypes: "Video" },
-    }).catch(() => ({ Items: [] })),
+    }).catch(emptyUnlessBlocked),
     embyRequest<EmbyItemsResponse>(conn, "/Shows/NextUp", {
       query: { UserId: conn.userId, Limit: 12, Fields: DEFAULT_ITEM_FIELDS },
-    }).catch(() => ({ Items: [] })),
+    }).catch(emptyUnlessBlocked),
   ]);
 
   const resumeItems = Array.isArray(resumeRes?.Items) ? resumeRes.Items : [];
@@ -2194,7 +2223,7 @@ async function resolvePlaybackInternal(episodeToken: string, preferredProviderID
     durationSec,
     resumePositionSec,
     playSessionId,
-    headers: buildEmbyHeaders(token, undefined, isCompatOrigin(conn.origin)),
+    headers: buildEmbyHeaders(token),
     apiBase: apiRoot(conn),
   };
 }

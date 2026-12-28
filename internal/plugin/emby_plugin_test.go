@@ -1273,22 +1273,20 @@ func TestEmbyEndToEndWorkflow(t *testing.T) {
 	}
 }
 
-// Some Emby servers (emby_boost) return CLIENT_BLOCKED for unknown client
-// names. The plugin retries as an allowed client and reuses that identity.
-func TestEmbyClientBlockedRetriesWithAllowedClient(t *testing.T) {
+// A server that blocks the client name is only reached as "Emby for Android"
+// once the user turns that on, and says so until then (#1641).
+func TestEmbyCompatClientIsOptIn(t *testing.T) {
 	t.Parallel()
-
-	mock, log := newMockEmbyServer(t, "/emby")
+	mock, _ := newMockEmbyServer(t, "/emby")
 	defer mock.Close()
-
-	var blocked int
-	var blockedMu sync.Mutex
+	var mu sync.Mutex
+	var seen []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.Contains(r.Header.Get("X-Emby-Authorization"), `Client="MyDouyin"`) {
-			blockedMu.Lock()
-			blocked++
-			blockedMu.Unlock()
-			w.Header().Set("Content-Type", "application/json")
+		auth := r.Header.Get("X-Emby-Authorization")
+		mu.Lock()
+		seen = append(seen, auth)
+		mu.Unlock()
+		if !strings.Contains(auth, `Client="Emby for Android"`) {
 			w.WriteHeader(http.StatusForbidden)
 			_, _ = io.WriteString(w, `{"ErrorCode":"CLIENT_BLOCKED","Message":"this client is disabled by server administrator"}`)
 			return
@@ -1296,40 +1294,93 @@ func TestEmbyClientBlockedRetriesWithAllowedClient(t *testing.T) {
 		mock.Config.Handler.ServeHTTP(w, r)
 	}))
 	defer srv.Close()
-
-	inst := openTestEmby(t, srv.URL, RegistryOptions{})
-	blockedMu.Lock()
-	blockedCount := blocked
-	blockedMu.Unlock()
-	if blockedCount == 0 {
-		t.Fatal("expected at least one CLIENT_BLOCKED response from the mock server")
+	takeSeen := func() []string {
+		mu.Lock()
+		defer mu.Unlock()
+		out := seen
+		seen = nil
+		return out
 	}
 
-	stream, err := inst.ResolvePlayable(context.Background(), "mov_dune", "")
-	if err != nil {
-		t.Fatalf("ResolvePlayable after CLIENT_BLOCKED: %v", err)
+	ctx := context.Background()
+	inst := installTestEmby(t, RegistryOptions{})
+	cfg := inst.(Configurable)
+	signIn := map[string]string{
+		"server_url": srv.URL, "auth_mode": "password", "username": "alice", "password": "super_secret_pw_99!",
 	}
-	if got := stream.Headers["X-Emby-Authorization"]; !strings.Contains(got, `Client="Emby for Android"`) {
-		t.Fatalf("playback X-Emby-Authorization = %q, want fallback client", got)
+	compatOn := func() bool {
+		t.Helper()
+		schema, err := cfg.SettingsSchema(ctx)
+		if err != nil {
+			t.Fatalf("SettingsSchema: %v", err)
+		}
+		for _, sec := range schema.Sections {
+			for _, f := range sec.Fields {
+				if f.ActionID == "set_compat_client" {
+					return f.BoolValue
+				}
+			}
+		}
+		t.Fatal("settings have no set_compat_client toggle")
+		return false
 	}
-	log.mu.Lock()
-	defer log.mu.Unlock()
-	if len(log.authHeaders) == 0 {
-		t.Fatal("server received no authorized requests")
-	}
-	for _, h := range log.authHeaders {
-		if strings.Contains(h, `Client="MyDouyin"`) {
-			t.Fatalf("server reached with blocked client header %q after fallback", h)
+	wantBlocked := func(what string, err error) {
+		t.Helper()
+		if err == nil || !strings.Contains(err.Error(), "CLIENT_BLOCKED") || !strings.Contains(err.Error(), "开启「兼容客户端名」") {
+			t.Fatalf("%s error = %v, want CLIENT_BLOCKED pointing at 兼容客户端名", what, err)
 		}
 	}
-	last := log.authHeaders[len(log.authHeaders)-1]
-	if !strings.Contains(last, `Client="Emby for Android"`) {
-		t.Fatalf("last X-Emby-Authorization = %q, want Emby for Android", last)
+
+	if compatOn() {
+		t.Fatal("兼容客户端名 is on by default")
 	}
+	_, err := cfg.CallAction(ctx, "test_and_save", signIn)
+	wantBlocked("test_and_save", err)
+	if got := takeSeen(); len(got) != 1 || !strings.Contains(got[0], `Client="MyDouyin"`) {
+		t.Fatalf("requests while off = %q, want a single one as MyDouyin", got)
+	}
+
+	if _, err := cfg.CallAction(ctx, "set_compat_client", map[string]string{"value": "true"}); err != nil {
+		t.Fatalf("set_compat_client(true): %v", err)
+	}
+	if !compatOn() {
+		t.Fatal("兼容客户端名 did not stay on")
+	}
+	if _, err := cfg.CallAction(ctx, "test_and_save", signIn); err != nil {
+		t.Fatalf("test_and_save as Emby for Android: %v", err)
+	}
+	if home, err := inst.HomeFeed(ctx, ""); err != nil || len(home.Sections) == 0 {
+		t.Fatalf("HomeFeed = %+v, err=%v", home, err)
+	}
+	stream, err := inst.ResolvePlayable(ctx, "mov_dune", "")
+	if err != nil {
+		t.Fatalf("ResolvePlayable: %v", err)
+	}
+	// The player sends these with the stream and its subtitles.
+	if got := stream.Headers["X-Emby-Authorization"]; !strings.Contains(got, `Client="Emby for Android"`) {
+		t.Fatalf("playback X-Emby-Authorization = %q, want Emby for Android", got)
+	}
+	progress := PlayProgressEvent{EpisodeID: "mov_dune", Event: "start"}
+	if err := inst.(PlayProgressReporter).ReportPlayProgress(ctx, progress); err != nil {
+		t.Fatalf("ReportPlayProgress: %v", err)
+	}
+	for _, h := range takeSeen() {
+		if !strings.Contains(h, `Client="Emby for Android"`) {
+			t.Fatalf("request while on sent %q", h)
+		}
+	}
+
+	// Turned off again while connected, the home page explains itself too.
+	if _, err := cfg.CallAction(ctx, "set_compat_client", map[string]string{"value": "false"}); err != nil {
+		t.Fatalf("set_compat_client(false): %v", err)
+	}
+	_, err = inst.HomeFeed(ctx, "")
+	wantBlocked("HomeFeed", err)
+	wantBlocked("ReportPlayProgress", inst.(PlayProgressReporter).ReportPlayProgress(ctx, progress))
 }
 
-// openTestEmby installs the bundled Emby plugin and signs it in to serverURL.
-func openTestEmby(t *testing.T, serverURL string, opts RegistryOptions) Instance {
+// installTestEmby installs the bundled Emby plugin, not signed in anywhere.
+func installTestEmby(t *testing.T, opts RegistryOptions) Instance {
 	t.Helper()
 	opts.PluginsDir, opts.ProfileDir, opts.DisableBuiltin = t.TempDir(), t.TempDir(), true
 	reg, err := NewRegistry(opts)
@@ -1348,6 +1399,13 @@ func openTestEmby(t *testing.T, serverURL string, opts RegistryOptions) Instance
 	if err != nil {
 		t.Fatalf("Open(emby): %v", err)
 	}
+	return inst
+}
+
+// openTestEmby installs the bundled Emby plugin and signs it in to serverURL.
+func openTestEmby(t *testing.T, serverURL string, opts RegistryOptions) Instance {
+	t.Helper()
+	inst := installTestEmby(t, opts)
 	if _, err := inst.(Configurable).CallAction(context.Background(), "test_and_save", map[string]string{
 		"server_url": serverURL, "auth_mode": "password", "username": "alice", "password": "super_secret_pw_99!",
 	}); err != nil {
