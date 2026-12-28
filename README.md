@@ -161,6 +161,21 @@ go run .
 **Q：开启「兼容客户端名」后仍然 403？**
 说明服务器同样拦截了 `Emby for Android`。按提示联系服务器管理员，插件不会继续尝试其他客户端名。
 
+## Emby 插件版本记录
+
+上游内置 MyEmby 的插件版本节点如下（完整的主线提交、相关 PR/issue 索引、上游 CHANGELOG 映射与本维护仓库记录见 [EMBY_CHANGELOG.md](EMBY_CHANGELOG.md)）：
+
+| 插件版本 | 日期（UTC） | 上游提交 | 主要内容 |
+| --- | --- | --- | --- |
+| `0.1.0` | 2026-12-21 | [`c96ab17a`](https://github.com/margbug01/MyDouyin/commit/c96ab17a) | 官方内置 MyEmby 首发：全平台插件宿主、安全存储、媒体库/续播/转码回退/字幕/弹幕/进度同步（#1002） |
+| `0.1.1` | 2026-12-22 | [`01bae8f1`](https://github.com/margbug01/MyDouyin/commit/01bae8f1) | 直连与 HLS 改用 `/Videos` 路径（#1356） |
+| `0.1.2` | 2026-12-22 | [`b1406c28`](https://github.com/margbug01/MyDouyin/commit/b1406c28) | 集数/类型/线路命名、PGS 字幕、默认字幕语言等修复（#1351–#1356、#1358、#1362、#1363） |
+| `0.1.3` | 2026-12-24 | [`164601d3`](https://github.com/margbug01/MyDouyin/commit/164601d3) | 修复转码线路续播时的双读冲突（#1441） |
+| `0.1.4` | 2026-12-24 | [`fbef0cf6`](https://github.com/margbug01/MyDouyin/commit/fbef0cf6) | 保存密码按服务器隔离、720P 档位匹配（Emby / Jellyfin） |
+| `0.1.5` | 2026-12-25 | [`b40c6026`](https://github.com/margbug01/MyDouyin/commit/b40c6026) | 统一插件图标、透明角与图标门禁 |
+| `0.1.6` | 2026-12-28 | [`ddc5a5f3`](https://github.com/margbug01/MyDouyin/commit/ddc5a5f3) | 新增默认关闭的「兼容客户端名」开关与 `CLIENT_BLOCKED` 提示（#1641） |
+| `0.1.6`（本维护仓库加固） | 2026-12-28 | [`65eade8`](https://github.com/xiangye277/MyDouyin-Emby/commit/65eade8) | 严格解析 `ErrorCode`、布尔类型校验、开关参数别名 |
+
 ## 开发与测试
 
 ### 目录结构
@@ -203,6 +218,7 @@ go vet ./internal/plugin
 
 - 本仓库是 [xiangye277](https://github.com/xiangye277) 用于维护 MyEmby 插件的 fork；`main` 跟随上游 `main`，并保留本仓库对 Emby 插件的加固。
 - 当前相对上游的差异见 [Compare: upstream main…fork main](https://github.com/margbug01/MyDouyin/compare/main...xiangye277:MyDouyin-Emby:main)：Emby 插件源码加固与这份 README。
+- 上游提交、PR/issue 索引与各版本变更记录见 [EMBY_CHANGELOG.md](EMBY_CHANGELOG.md)。
 - 分支说明：
   - `fix/emby-client-blocked-403`：PR #1641 评审修订留档（显式手动开关、`ClientBlockedError`、回归测试）。
   - `archive/main-before-20261228-sync`：旧版 MyEmby 原型与早期文档的历史备份。
