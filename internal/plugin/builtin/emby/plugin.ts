@@ -850,7 +850,8 @@ export async function callAction(actionId: string, payload: Record<string, strin
 
   if (act === "set_compat_client") {
     const prefs = getPrefs();
-    prefs.compatClient = parseBoolFlag(payloadVal(data, "value"));
+    const raw = payloadVal(data, "value", "enabled", "bool_value", "compat_client");
+    prefs.compatClient = raw !== "" ? parseBoolFlag(raw) : !prefs.compatClient;
     setPrefs(prefs);
     return {
       message: prefs.compatClient ? "已开启兼容客户端名" : "已关闭兼容客户端名",

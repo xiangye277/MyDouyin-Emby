@@ -286,6 +286,13 @@ export function extractOrigin(raw: string): string {
   }
 }
 
+function isClientBlocked(rawText: string): boolean {
+  const body = parseJSON<{ ErrorCode?: string; errorCode?: string }>(rawText);
+  const code = String(body?.ErrorCode || body?.errorCode || "").trim().toUpperCase();
+  if (code) return code === "CLIENT_BLOCKED";
+  return (rawText || "").toUpperCase().includes("CLIENT_BLOCKED");
+}
+
 export function buildEmbyHeaders(token?: string, extra?: Record<string, string>): Record<string, string> {
   const deviceId = getOrCreateDeviceId();
   const client = getPrefs().compatClient ? COMPAT_CLIENT_NAME : CLIENT_NAME;
@@ -373,7 +380,7 @@ export function getPrefs(): EmbyPrefs {
     maxBitrate: typeof saved.maxBitrate === "string" && saved.maxBitrate ? saved.maxBitrate : def.maxBitrate,
     audioLang: typeof saved.audioLang === "string" && saved.audioLang ? saved.audioLang : def.audioLang,
     subLang: typeof saved.subLang === "string" && saved.subLang ? saved.subLang : def.subLang,
-    compatClient: saved.compatClient ?? def.compatClient,
+    compatClient: typeof saved.compatClient === "boolean" ? saved.compatClient : def.compatClient,
   };
 }
 
@@ -477,7 +484,7 @@ export async function embyFetchJson<T>(
     body: bodyStr,
   });
   const rawText = await resp.text();
-  if (resp.status === 403 && rawText.includes("CLIENT_BLOCKED")) {
+  if (resp.status === 403 && isClientBlocked(rawText)) {
     throw new ClientBlockedError();
   }
   let data: T | null = null;
