@@ -100,5 +100,6 @@
 ## 数据说明
 
 - 本文件只包含自动可推导的记录；上游主线提交、版本节点、PR/issue 的详细解释与人工索引见 [EMBY_CHANGELOG.md](EMBY_CHANGELOG.md)。
+- 机器可读指标见 [UPSTREAM_EMBY_METRICS.json](UPSTREAM_EMBY_METRICS.json)，用于 README 动态徽章与统计。
 - 生成脚本：`.github/scripts/update_emby_records.mjs`；工作流：`.github/workflows/emby-upstream-sync.yml`（定时 + `workflow_dispatch`）。
 - 文件无运行时间戳；只有上游内容、PR/issue 状态或脚本输出变化时，工作流才会产生新的记录提交。
