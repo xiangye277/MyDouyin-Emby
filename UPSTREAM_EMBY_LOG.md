@@ -62,23 +62,14 @@
 
 ## 四、上游 Emby 相关 PR / issue（GitHub 搜索自动）
 
-搜索条件：`repo:margbug01/MyDouyin emby`，按更新时间排序；命中可能包含间接相关项，请以链接内容与人工索引为准。
+搜索条件：PR 使用 `is:pr emby`；Issue 使用 `is:issue emby in:title` 与 `is:issue MyEmby in:title`。PR 搜索可能包含间接相关项（例如媒体层的 #1370），请以链接内容与人工索引为准。
 
 | 编号 | 类型 | 状态 | 作者 | 标题 | 最近更新 |
 | --- | --- | --- | --- | --- | --- |
-| [#1745](https://github.com/margbug01/MyDouyin/issues/1745) | Issue | open | l1316029358-cmyk | Android TV 版跳过片头片尾没有时长设置入口，懂片帝源也不生效 | 2026-12-28 |
 | [#1641](https://github.com/margbug01/MyDouyin/pull/1641) | PR | closed | xiangye277 | fix(emby): 兼容 CLIENT_BLOCKED 服务器回退到允许的客户端名 | 2026-12-28 |
-| [#1603](https://github.com/margbug01/MyDouyin/issues/1603) | Issue | closed | jinmeng3 | 无痕模式建议可以针对不同平台指定设置 目前只能统一设置 | 2026-12-26 |
-| [#1561](https://github.com/margbug01/MyDouyin/issues/1561) | Issue | closed | richardtoby | 红果短剧接近集尾时整机假死、只能断电（AMD Vega 8 核显，0.3.34 引入） | 2026-12-25 |
-| [#1546](https://github.com/margbug01/MyDouyin/issues/1546) | Issue | open | azui010 | [bug]TV版 myDouyin模式，抖音短视频偏好分辨率被动降低为低画质 | 2026-12-28 |
-| [#1543](https://github.com/margbug01/MyDouyin/issues/1543) | Issue | closed | JokerAB | 桌面端Mybili的App推荐是使用已登录账号的App推荐数据吗 | 2026-12-25 |
-| [#1525](https://github.com/margbug01/MyDouyin/issues/1525) | Issue | closed | 1030392542 | 抖音私信 | 2026-12-25 |
-| [#1509](https://github.com/margbug01/MyDouyin/issues/1509) | Issue | closed | nightraide | ios端希望都能登录账号 | 2026-12-26 |
 | [#1441](https://github.com/margbug01/MyDouyin/issues/1441) | Issue | open | shineben | [Bug] MyTV/Emby 内置播放器播放 HEVC 10-bit 长视频卡死：本地桥接发出近 1GB Range，续播点停滞 20s 无画面（外部播放器正常） | 2026-12-28 |
-| [#1405](https://github.com/margbug01/MyDouyin/issues/1405) | Issue | open | margbug01 | [汇总] 插件市场新平台 / 新插件提案（长期置顶） | 2026-12-28 |
 | [#1371](https://github.com/margbug01/MyDouyin/issues/1371) | Issue | closed | mildthirteen-art | [功能建议] 补齐 NAS 伴侣对插件配置（Emby/漫源等）的 WebUI 管理，并支持桌面端向伴侣推送/双向同步 | 2026-12-24 |
 | [#1370](https://github.com/margbug01/MyDouyin/pull/1370) | PR | merged (2026-12-23) | smysle | fix(media): remux MKV integer PCM tracks to lossless verbatim FLAC in fMP4 | 2026-12-23 |
-| [#1364](https://github.com/margbug01/MyDouyin/issues/1364) | Issue | closed | mill3r999 | [功能建议] 「快速打开分区 / 模式」快捷键扩展支持所有已安装插件及全部分区（不仅限于 10 个内置模式） | 2026-12-22 |
 | [#1363](https://github.com/margbug01/MyDouyin/pull/1363) | PR | closed | chnanan007 | fix(app): honor default subtitle language and fall back to embedded subtitles | 2026-12-22 |
 | [#1362](https://github.com/margbug01/MyDouyin/pull/1362) | PR | closed | chnanan007 | fix(emby): authorize CDN stream origins during playback | 2026-12-22 |
 | [#1358](https://github.com/margbug01/MyDouyin/pull/1358) | PR | closed | xiangye277 | fix(emby): list all series episodes when opening an episode card | 2026-12-22 |
@@ -88,14 +79,7 @@
 | [#1353](https://github.com/margbug01/MyDouyin/issues/1353) | Issue | closed | xiangye277 | [功能建议] Emby 播放线路标签显示简洁剧目规格 | 2026-12-22 |
 | [#1352](https://github.com/margbug01/MyDouyin/issues/1352) | Issue | closed | xiangye277 | [功能建议] Emby 卡片按剧目类型显示 电视剧/电影/动漫/纪录片/综艺 | 2026-12-22 |
 | [#1351](https://github.com/margbug01/MyDouyin/issues/1351) | Issue | closed | xiangye277 | [功能建议] Emby 剧集集数显示统一为「第N季 第M集 / 第M集」 | 2026-12-22 |
-| [#1336](https://github.com/margbug01/MyDouyin/issues/1336) | Issue | closed | mill3r999 | [功能建议] 插件市场新增「Plex」插件（零风控直连用户自建媒体库播放影视剧） | 2026-12-23 |
-| [#1323](https://github.com/margbug01/MyDouyin/issues/1323) | Issue | closed | Deskfrest | docker无头伴侣里缺失twitter账号/cookie同步的功能 | 2026-12-22 |
-| [#1287](https://github.com/margbug01/MyDouyin/issues/1287) | Issue | closed | mill3r999 | [功能建议] 插件市场新增 Jellyfin 插件（零风控直连用户自建开源媒体库） | 2026-12-23 |
-| [#1151](https://github.com/margbug01/MyDouyin/issues/1151) | Issue | closed | ge6bu6 | 增加功能：让人选择可以一键关闭历史观看记录 | 2026-12-20 |
 | [#1002](https://github.com/margbug01/MyDouyin/issues/1002) | Issue | closed | xiangye277 | [功能建议] 插件市场增加 Emby 插件：连接用户自己的 Emby 服务器播放影视剧 | 2026-12-21 |
-| [#794](https://github.com/margbug01/MyDouyin/issues/794) | Issue | closed | Allanliu1999 | MyCCTV（v0.1.0）播放时视频花屏 | 2026-12-15 |
-| [#473](https://github.com/margbug01/MyDouyin/issues/473) | Issue | closed | Allanliu1999 | 下载功能强化：支持单个剧视频，整剧封面/单季封面，字幕/弹幕下载 | 2026-12-10 |
-| [#458](https://github.com/margbug01/MyDouyin/issues/458) | Issue | closed | 420110577 | 新增功能：本地影音播放 | 2026-12-11 |
 
 ## 五、上游 CHANGELOG 中的 Emby 关键词命中（自动）
 
