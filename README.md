@@ -1,19 +1,34 @@
 <div align="center">
 
-<img src="internal/plugin/builtin/emby/icon.png" width="112" height="112" alt="MyEmby 图标">
+<img src="internal/plugin/builtin/emby/icon.png" width="120" height="120" alt="MyEmby 图标">
 
-# MyEmby
+<h1>MyEmby</h1>
 
-**MyDouyin 的原生 Emby 客户端插件**
+<p><strong>把自建 Emby 媒体库，接进 MyDouyin 的原生播放体验。</strong></p>
 
-把自建 Emby 媒体库接进 MyDouyin 的原生窗口：同步媒体库、原片直连优先播放、选择字幕与音轨、匹配弹幕，并按需用 TMDB 补全缺失的元数据。
+<p>原生 Emby 客户端插件 · 原片直连优先 · 字幕 / 音轨 / 弹幕 / TMDB</p>
 
-简体中文 · [上游 MyDouyin](https://github.com/margbug01/MyDouyin) · [插件源码](internal/plugin/builtin/emby/plugin.ts) · [问题反馈](https://github.com/margbug01/MyDouyin/issues/new/choose)
+<p>
+  <a href="internal/plugin/builtin/emby/manifest.json"><img src="https://img.shields.io/badge/version-0.1.6-52B54B?style=for-the-badge&amp;labelColor=0B0F19" alt="version 0.1.6"></a>
+  <a href="https://github.com/margbug01/MyDouyin"><img src="https://img.shields.io/badge/host-MyDouyin-111827?style=for-the-badge&amp;labelColor=52B54B" alt="host MyDouyin"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-2563EB?style=for-the-badge&amp;labelColor=0B0F19" alt="license Apache-2.0"></a>
+  <a href="UPSTREAM_EMBY_LOG.md"><img src="https://img.shields.io/badge/upstream-auto--recorded-6E56CF?style=for-the-badge&amp;labelColor=0B0F19" alt="upstream auto recorded"></a>
+</p>
+
+<p>
+  <a href="https://github.com/xiangye277/MyDouyin-Emby/actions/workflows/emby-upstream-sync.yml"><img src="https://github.com/xiangye277/MyDouyin-Emby/actions/workflows/emby-upstream-sync.yml/badge.svg?branch=main" alt="Emby upstream sync"></a>
+  <a href="https://github.com/margbug01/MyDouyin"><img src="https://img.shields.io/badge/upstream-margbug01%2FMyDouyin-6B7280?style=flat-square" alt="upstream repository"></a>
+  <a href="internal/plugin/builtin/emby/plugin.ts"><img src="https://img.shields.io/badge/source-plugin.ts-0EA5E9?style=flat-square" alt="plugin source"></a>
+</p>
+
+<sub><a href="#快速开始">快速开始</a> · <a href="#项目数据与统计">数据与统计</a> · <a href="#核心亮点">核心亮点</a> · <a href="#功能特性">功能特性</a> · <a href="#设置项参考">设置项</a> · <a href="#常见问题">FAQ</a> · <a href="EMBY_CHANGELOG.md">上游记录</a> · <a href="https://github.com/margbug01/MyDouyin/issues/new/choose">问题反馈</a></sub>
 
 </div>
 
 > [!NOTE]
 > 本仓库 `xiangye277/MyDouyin-Emby` 是用于维护 **MyEmby** 插件的 fork。宿主应用 MyDouyin 的主体功能、其他模式与发布说明以上游 [margbug01/MyDouyin](https://github.com/margbug01/MyDouyin) 为准；本仓库的 `main` 跟随上游并保留 Emby 插件加固。
+
+> **设计主张**：不自建播放器，不做浏览器套壳。MyEmby 复用 MyDouyin 的原生播放管线，只把 Emby 媒体库与元数据接入进来。
 
 ---
 
@@ -22,6 +37,35 @@
 MyEmby 是 MyDouyin 内置的 Emby 客户端插件，插件标识 `emby`，显示名称 **MyEmby**（别名 `emby` / `myemby`），分组为影视模式，当前版本 `0.1.6`。
 
 它不是独立应用，也不是另装一个 Emby 客户端：插件在 MyDouyin 的插件运行时中直接调用 Emby HTTP API，复用宿主的原生播放器、字幕、弹幕、详情页与设置页。播放以**原片直连优先**，在需要时回退到服务端 HLS 转码（1080p / 720p），并支持切换音轨与字幕。
+
+## 项目数据与统计
+
+> 数据快照：2026-12-28。实时上游数据由工作流刷新在 [UPSTREAM_EMBY_LOG.md](UPSTREAM_EMBY_LOG.md)，最近运行状态见 [AUTOMATION_STATUS.md](AUTOMATION_STATUS.md)。
+
+| 指标 | 当前值 | 数据来源 |
+| --- | --- | --- |
+| 插件版本 | `0.1.6` | `manifest.json` / `PLUGIN_VERSION` |
+| 插件版本节点 | `7`（`0.1.0` → `0.1.6`） | `UPSTREAM_EMBY_LOG.md`（自动统计） |
+| 上游插件目录提交 | `13` | 同上（自动统计） |
+| 相关 PR / Issue | `6` PR / `8` Issue | 上游搜索自动统计（可能含间接相关项） |
+| 自动同步 | 每 6 小时 UTC + 手动触发 | [emby-upstream-sync.yml](.github/workflows/emby-upstream-sync.yml) |
+| 最近同步结果 | 见 [AUTOMATION_STATUS.md](AUTOMATION_STATUS.md) | 每次运行自动刷新 |
+
+### 为什么没有“安装次数 / 使用次数”？
+
+MyEmby 是 MyDouyin 的**内置插件**，上游与插件均不包含遥测；GitHub 也不提供按插件拆分的安装或运行统计。因此本仓库无法获得可信的“上游插件安装次数 / 使用次数”，也不会用宿主下载量冒充插件数据：
+
+- 上游 Release 下载量统计的是 MyDouyin 宿主应用的下载（多平台、多资产合计），不是插件安装量或使用次数。
+- 本仓库可持续、公开统计的是维护侧数据：版本节点、上游插件提交、相关 PR/Issue、自动同步状态与记录新鲜度，均见上表及自动记录。
+- 如果未来需要真实使用数据，应由上游维护者在客户端中加入**默认关闭、用户明确同意**的匿名统计与独立后端；在此之前保持零遥测。
+
+> 仓库自身的 14 天访问 / 克隆量可在 GitHub Insights → Traffic 查看（仅维护者可见），同样不等于插件用户数。
+
+## 核心亮点
+
+| 原生集成 | 播放管线 | 发现与管理 | 隐私可控 |
+| :--- | :--- | :--- | :--- |
+| 复用 MyDouyin 的窗口、播放器与设置页，不起浏览器、不另装客户端 | 原片直连优先；HLS 1080p / 720p 回退；多音轨与字幕按语言偏好自动选中 | 继续观看、接下来播放、最近添加；多条件筛选、搜索联想、详情与合集 | 凭证进入宿主安全存储并按 origin 隔离；无遥测；兼容客户端名默认关闭 |
 
 ## 功能特性
 
@@ -268,3 +312,13 @@ gh workflow run emby-upstream-sync.yml -R xiangye277/MyDouyin-Emby --ref main
 - **商标与关联**：Emby 是 Emby LLC 的商标；本项目与 Emby LLC 无关联。MyDouyin 由 `margbug01` 及贡献者维护。
 - **开源许可**：本项目基于 [Apache License 2.0](LICENSE) 开源。
 - **问题反馈**：插件问题请前往上游 [Issues](https://github.com/margbug01/MyDouyin/issues/new/choose) 提交，并注明 MyEmby / Emby 插件。
+
+---
+
+<div align="center">
+
+<sub><strong>MyEmby</strong> · Native Emby client plugin for MyDouyin · Apache-2.0 · 与 Emby LLC 无关联</sub>
+<br>
+<sub>把自建媒体库，留在一个更顺手的窗口里。</sub>
+
+</div>
