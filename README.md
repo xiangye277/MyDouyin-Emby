@@ -224,6 +224,36 @@ go vet ./internal/plugin
   - `archive/main-before-20261228-sync`：旧版 MyEmby 原型与早期文档的历史备份。
   - `feat/plugin-setup-form`：插件连接表单（`manifest.setup` + `host.setup/setupSave + connect`）实验分支。
 
+### 自动化说明（GitHub 云端）
+
+上游同步与 Emby 记录刷新全部由 **GitHub Actions 在云端** 完成，不依赖本地电脑、本地常驻脚本或本机 Git 凭据。
+
+| 项目 | 说明 |
+| --- | --- |
+| 工作流 | [emby-upstream-sync.yml](.github/workflows/emby-upstream-sync.yml)（`Emby upstream sync & records`） |
+| 运行位置 | GitHub 托管的 `ubuntu-latest` runner |
+| 触发方式 | 每 6 小时 `23 */6 * * *` UTC 定时运行；也可在 Actions 页面点击 **Run workflow**（`workflow_dispatch`） |
+| 使用凭据 | GitHub 自动注入的临时 `GITHUB_TOKEN`（`contents: write`），不使用本机 PAT 或 Git 凭据 |
+| 提交身份 | `github-actions[bot]`，自动提交并推送到本仓库 `main` |
+| 自动生成文件 | [UPSTREAM_EMBY_LOG.md](UPSTREAM_EMBY_LOG.md)（由 [update_emby_records.mjs](.github/scripts/update_emby_records.mjs) 生成，请勿手改） |
+| 人工维护内容 | [EMBY_CHANGELOG.md](EMBY_CHANGELOG.md)、README、Emby 源码加固等不会被自动化覆盖 |
+
+自动化流程：
+
+1. `git fetch` 上游 `margbug01/MyDouyin` 的 `main`；只有上游不在当前历史中时才执行 `git merge --no-ff`，保留本仓库的全部维护提交，**不使用 force push，不改写历史**。
+2. 若冲突只涉及 `README.md`，保留维护版 README 并继续合并；若冲突涉及 Emby 源码或其它文件，立即 `git merge --abort`，本仓库 `main` 保持不变，工作流失败并列出冲突文件，等待人工处理。
+3. 运行 [update_emby_records.mjs](.github/scripts/update_emby_records.mjs) 刷新 `UPSTREAM_EMBY_LOG.md`：上游插件版本历史、主线提交、目录外 Emby 相关提交、相关 PR/issue 状态与上游 CHANGELOG 命中；内容无变化时不产生新提交。
+4. 若同步涉及代码或资源变化（`go.mod`、`go.sum`、`internal/`、`ios/`、`android/`、`tv/`、`resources/`、`cmd/`），先运行 `go test -short ./internal/plugin -count=1` 与 `go vet ./internal/plugin`，通过后才推送。
+5. 推送前确认远端 `main` 仍等于本次运行开始时的提交，再普通快进推送 `git push origin HEAD:main`；如期间有维护提交进入 `main`，本次不推送，等待下一轮。
+
+需要立即同步时，在 GitHub Actions 页面手动触发，或执行：
+
+```sh
+gh workflow run emby-upstream-sync.yml -R xiangye277/MyDouyin-Emby --ref main
+```
+
+本地电脑关机不影响后续云端定时同步；GitHub 在高峰时可能延后定时任务，因此提供手动触发作为补充。
+
 ## 关于 MyEmby
 
 - **定位**：MyEmby 是 MyDouyin 的内置 Emby 客户端插件，只负责通过 Emby HTTP API 访问用户自建 Emby 服务器上的媒体库；不是 Emby 官方客户端。
