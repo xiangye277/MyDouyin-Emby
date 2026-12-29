@@ -47,6 +47,7 @@ API="${ANDROID_API:-23}"
 case "$(uname -s)" in
 Darwin) HOST=darwin-x86_64 ;; # the NDK ships one universal macOS toolchain
 Linux) HOST=linux-x86_64 ;;
+MINGW*|MSYS*|CYGWIN*) HOST=windows-x86_64 ;;
 *) echo "unsupported host $(uname -s)" >&2; exit 1 ;;
 esac
 TC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/$HOST/bin"
@@ -63,6 +64,10 @@ OBJDUMP="$TC/llvm-objdump"
 write_time32_overlay() {
 	local dir="$1" goroot src
 	goroot="$("$GO" env GOROOT)"
+	if command -v cygpath >/dev/null 2>&1; then
+		goroot="$(cygpath -m "$goroot")"
+		dir="$(cygpath -m "$dir")"
+	fi
 	src="$goroot/src/runtime/os_linux32.go"
 	[[ -f "$src" ]] || { echo "missing $src" >&2; exit 1; }
 	mkdir -p "$dir"

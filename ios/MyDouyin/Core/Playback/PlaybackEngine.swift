@@ -113,6 +113,13 @@ struct PlaybackState: Equatable {
 /// progress, self-heals across background suspension / proxy interception / stalls, and always
 /// releases the core's session (and its loopback proxy) when done.
 @MainActor
+struct LocalPlaybackInfo: Hashable, Sendable {
+    let id: String
+    let title: String
+    let url: URL
+    let securityScoped: Bool
+}
+
 final class PlaybackEngine: NSObject {
     static let progressInterval: TimeInterval = 5
 
@@ -169,6 +176,7 @@ final class PlaybackEngine: NSObject {
     private(set) var request: PlaybackRequest?
     /// A finished download playing locally; Retry reattaches it instead of asking the core.
     private var offlineSession: PlaySessionData?
+    private(set) var localPlayback: LocalPlaybackInfo?
     private(set) var rate: Float = 1
     private(set) var temporaryBoostRate: Float?
 
@@ -547,6 +555,35 @@ final class PlaybackEngine: NSObject {
         }
         state = PlaybackState(phase: .buffering, isLoading: true, isPlaying: true)
         attach(session, startAt: startAt)
+    }
+
+    /// Plays a scanned local file directly; no remote session or progress sync is used.
+    func openLocal(_ entry: CoreLocalMediaEntry) {
+        guard let raw = entry.uri, let url = URL(string: raw), url.isFileURL else {
+            state = PlaybackState(
+                phase: .failed("本地文件 URI 无效"),
+                isLoading: false,
+                isPlaying: false,
+                errorMessage: "本地文件 URI 无效"
+            )
+            return
+        }
+        releaseSession(flush: true)
+        generation += 1
+        request = nil
+        offlineSession = nil
+        resetRecovery()
+        lastErrorSummary = "none"
+        let scoped = url.startAccessingSecurityScopedResource()
+        localPlayback = LocalPlaybackInfo(
+            id: entry.id ?? "",
+            title: entry.title?.isEmpty == false ? entry.title! : (entry.displayName ?? ""),
+            url: url,
+            securityScoped: scoped
+        )
+        state = PlaybackState(phase: .buffering, isLoading: true, isPlaying: true, session: nil)
+        player.replaceCurrentItem(with: AVPlayerItem(url: url))
+        player.play()
     }
 
     /// The title playing skips `introSec` and `outroSec` from now on (#1745).
@@ -1503,7 +1540,7 @@ final class PlaybackEngine: NSObject {
 
     private func reportProgress(finished: Bool = false, flush: Bool = false) {
         // A download plays offline: no history entry, nothing for the core to report to the site.
-        guard let session = state.session, let request, !session.card.isLive, offlineSession == nil,
+        guard localPlayback == nil, let session = state.session, let request, !session.card.isLive, offlineSession == nil,
               let client = store.coreClient, let repository = store.coreRepository else { return }
         lastReport = Date()
         let position = PlaybackMath.clampedSeconds(finished ? state.durationSec : currentSeconds, durationSec: state.durationSec)
@@ -1570,6 +1607,10 @@ final class PlaybackEngine: NSObject {
         noteTokens.removeAll()
         pendingStartSec = nil
         state.session = nil
+        if let local = localPlayback, local.securityScoped {
+            local.url.stopAccessingSecurityScopedResource()
+        }
+        localPlayback = nil
     }
 
     // MARK: - Interactions & Diagnostics

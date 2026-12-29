@@ -93,7 +93,16 @@ func (pl *pluginPlayer) skipMarks(dur time.Duration) skipMarks {
 
 func (pl *pluginPlayer) skipHint(dur time.Duration) skipHint {
 	m := pl.skipMarks(dur)
-	return skipHint{introLabel: "使用识别到的片头", intro: m.intro, outro: onOff(m.outro > 0, dur-m.outro, 0)}
+	rm := pl.remoteSkip.get()
+	h := skipHint{introLabel: "使用识别到的片头", intro: m.intro, outro: onOff(m.outro > 0, dur-m.outro, 0)}
+	if rm.HasIntro && rm.IntroEnd > 0 {
+		h.introLabel = "使用在线片头时间点"
+		h.intro = rm.IntroEnd
+	}
+	if rm.HasCredits && rm.CreditsStart > 0 && (dur <= 0 || rm.CreditsStart < dur) {
+		h.outro = max(0, dur-rm.CreditsStart)
+	}
+	return h
 }
 
 // pluginSkipButton offers to skip the opening or ending playing now, once: a
@@ -103,13 +112,26 @@ func (a *app) pluginSkipButton(c *ui.Context, p *pluginApp, pl *pluginPlayer, at
 		return
 	}
 	m := pl.skipMarks(dur)
+	rm := pl.remoteSkip.get()
 	var label string
-	switch {
-	case m.intro > 0 && at < m.intro-3*time.Second:
-		label = "跳过片头"
-	case m.outro > 0 && at >= m.outro && pl.canNext():
-		label = "跳过片尾"
-	default:
+	var introTarget time.Duration
+	if rm.HasIntro && rm.IntroEnd > 0 {
+		if at < rm.IntroEnd-3*time.Second {
+			label, introTarget = "跳过片头", rm.IntroEnd
+		}
+	} else if m.intro > 0 && at < m.intro-3*time.Second {
+		label, introTarget = "跳过片头", m.intro
+	}
+	if label == "" {
+		if rm.HasCredits && rm.CreditsStart > 0 {
+			if at >= rm.CreditsStart && pl.canNext() {
+				label = "跳过片尾"
+			}
+		} else if m.outro > 0 && at >= m.outro && pl.canNext() {
+			label = "跳过片尾"
+		}
+	}
+	if label == "" {
 		return
 	}
 	btn := ui.ButtonBase(c.Key("pl-"+p.id+"-skip-now")).Absolute().Right(16).Bottom(100).Height(34).PaddingX(16).Radius(17).
@@ -121,7 +143,7 @@ func (a *app) pluginSkipButton(c *ui.Context, p *pluginApp, pl *pluginPlayer, at
 		return
 	}
 	if label == "跳过片头" {
-		a.pluginSeek(p, pl, m.intro)
+		a.pluginSeek(p, pl, introTarget)
 		a.toast = "已跳过片头，想每集都跳可在「片头片尾」里设置"
 		return
 	}

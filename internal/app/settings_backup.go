@@ -637,6 +637,20 @@ func (a *app) pluginHistoryPath(id string) string {
 	return ""
 }
 
+func (a *app) pluginWatchlistPath(id string) string {
+	id = sanitizePluginFileID(id)
+	if id == "" {
+		return ""
+	}
+	if dir := strings.TrimSpace(a.pluginProfileDir()); dir != "" {
+		if id == "emby" {
+			return filepath.Join(dir, "hub-watchlist.json")
+		}
+		return filepath.Join(dir, id+"-watchlist.json")
+	}
+	return ""
+}
+
 func (a *app) pluginHistoryBackupPayload(id string) ([]byte, error) {
 	id = sanitizePluginFileID(id)
 	if id == "" {

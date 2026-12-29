@@ -1875,6 +1875,10 @@ class PlaybackController(
 internal fun buildMediaSource(core: CoreClient, s: PlaySession): MediaSource {
     // Streams come from the core's loopback media server: its client skips the system proxy.
     val http = OkHttpDataSource.Factory(core.http).setDefaultRequestProperties(s.headers)
+    if (s.streamType.equals("local", ignoreCase = true) && s.localUri.isNotBlank()) {
+        return ProgressiveMediaSource.Factory(http)
+            .createMediaSource(MediaItem.fromUri(s.localUri))
+    }
     val item = MediaItem.Builder().setUri(s.streamUrl).apply {
         when (s.streamKind) {
             StreamType.HLS -> setMimeType(MimeTypes.APPLICATION_M3U8)

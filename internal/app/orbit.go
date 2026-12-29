@@ -980,7 +980,8 @@ func (a *app) topRight(c *ui.Context) {
 		nameW = 56
 	}
 	row.Children(func() {
-		if !horizSplit {
+		emby := a.mode.isPlugin() && a.mode.String() == "emby"
+		if !horizSplit && !(emby && availW < 480) {
 			a.updatePill(c)
 			a.browserTopRightButton(c)
 			ui.Box(c.Key("top-dl-wrap")).Children(func() {
@@ -994,11 +995,13 @@ func (a *app) topRight(c *ui.Context) {
 						HitTest(func(float32, float32, ui.Rect) bool { return false })
 				}
 			})
-			dark := a.effectiveIsDark()
-			themeIcon := onOff(dark, iconSun, iconMoon)
-			themeLabel := onOff(dark, "切换浅色主题", "切换深色主题")
-			if iconButton(c.Key("theme"), themeIcon, 16, pal.muted, themeLabel).Clicked() {
-				a.toggleEffectiveTheme()
+			if !emby { // MyEmby always uses its own dark palette.
+				dark := a.effectiveIsDark()
+				themeIcon := onOff(dark, iconSun, iconMoon)
+				themeLabel := onOff(dark, "切换浅色主题", "切换深色主题")
+				if iconButton(c.Key("theme"), themeIcon, 16, pal.muted, themeLabel).Clicked() {
+					a.toggleEffectiveTheme()
+				}
 			}
 			if a.pinButton(c).Clicked() {
 				a.toggleAlwaysOnTop()
@@ -1188,6 +1191,7 @@ func (a *app) topRight(c *ui.Context) {
 // the dock then as narrow as at rest.
 type dockLook struct {
 	stacked    bool
+	focusRing  bool
 	labelAlpha float32
 }
 
@@ -1478,7 +1482,7 @@ func backToTopButton(c *ui.Context, key string, place func(b ui.Element)) bool {
 // dockRow draws one entry of a mode's left dock and reports whether it was
 // clicked. A dot, when named, marks something new behind the entry.
 func dockRow(c *ui.Context, key string, icon *ui.SVG, label string, on bool, activeText ui.Color, look dockLook, dot string) bool {
-	b := ui.ButtonBase(c.Key(key)).Radius(14).AlignItems(ui.Center).FocusRing(false).Label(tl(label))
+	b := ui.ButtonBase(c.Key(key)).Radius(14).AlignItems(ui.Center).FocusRing(look.focusRing).Label(tl(label))
 	if look.stacked {
 		b.Column().Height(dockStackedH).Gap(3).Justify(ui.Center)
 	} else {

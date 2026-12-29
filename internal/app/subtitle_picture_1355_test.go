@@ -88,6 +88,11 @@ func TestPluginEmbyPGSSubtitles(t *testing.T) {
 			})
 		}
 		env.a.pluginOpenCardFor(p, plugin.CatalogCard{ID: "work", Title: "漫长的季节", ContentKind: "movie"})
+		env.wait(t, "detail episodes", func() bool {
+			pl := p.player
+			return pl != nil && !pl.detailLoading && len(pl.episodes) > 0
+		})
+		env.a.pluginPlayEpisodeFor(p, 0)
 		settled()
 		return env, p, func(url string) {
 			fake.mu.Lock()

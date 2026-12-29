@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"image"
 	"image/png"
 	"io"
 	"net/http"
@@ -157,7 +158,7 @@ func newMockEmbyServer(t *testing.T, prefix string) (*httptest.Server, *mockEmby
 		"IndexNumber":       1,
 		"RunTimeTicks":      int64(1500 * 10_000_000),
 		"ProviderIds":       map[string]string{"Tmdb": "209867"},
-		"ImageTags":         map[string]string{"Thumb": "tag_ep1_t"},
+		"ImageTags":         map[string]string{"Thumb": "tag_ep1_t", "Primary": "tag_ep1_p"},
 		"UserData":          map[string]any{"Played": true, "PlayedPercentage": 100},
 	}
 	epS1E3 := map[string]any{
@@ -191,7 +192,7 @@ func newMockEmbyServer(t *testing.T, prefix string) (*httptest.Server, *mockEmby
 		"IndexNumber":       1,
 		"RunTimeTicks":      int64(1440 * 10_000_000),
 		"ProviderIds":       map[string]string{"Tmdb": "209867"},
-		"ImageTags":         map[string]string{"Thumb": "tag_ep21_t"},
+		"ImageTags":         map[string]string{"Primary": "tag_ep21_p"},
 		"UserData":          map[string]any{"Played": false},
 	}
 	epSp1 := map[string]any{
@@ -378,6 +379,11 @@ func newMockEmbyServer(t *testing.T, prefix string) (*httptest.Server, *mockEmby
 			})
 			return
 
+		case p == "/Items/ep_s1e1/Images/Thumb", p == "/Items/ep_s2e1/Images/Primary":
+			w.Header().Set("Content-Type", "image/png")
+			_ = png.Encode(w, image.NewRGBA(image.Rect(0, 0, 1, 1)))
+			return
+
 		case strings.HasPrefix(p, "/Items/") && strings.HasSuffix(p, "/Similar"):
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"Items": []map[string]any{movieSparse},
@@ -543,7 +549,7 @@ func TestEmbyManifestBundleIconAndSeedMarket(t *testing.T) {
 	if err := json.Unmarshal(b.ManifestJSON, &m); err != nil {
 		t.Fatalf("unmarshal emby manifest: %v", err)
 	}
-	if m.ID != "emby" || m.Version != "0.1.6" || m.Name != "MyEmby" || m.Label != "Emby" {
+	if m.ID != "emby" || m.Version != "0.1.7" || m.Name != "MyEmby" || m.Label != "Emby" {
 		t.Fatalf("unexpected emby manifest identity: %+v", m)
 	}
 	if m.Group != GroupVODDrama || m.AccentColor != "#52B54B" {
@@ -757,18 +763,19 @@ func TestEmbyEndToEndWorkflow(t *testing.T) {
 		t.Fatalf("unexpected AuthStatus after login: %+v, err=%v", auth1, err)
 	}
 
-	// Verify X-Emby-Authorization header format.
+	// The client must advertise the installed bundle's version.
+	wantVersion := `Version="` + inst.Manifest().Version + `"`
 	embyLog.mu.Lock()
 	hasDeviceAuth := false
 	for _, h := range embyLog.authHeaders {
-		if strings.Contains(h, `Client="MyDouyin"`) && strings.Contains(h, `Device="MyDouyin"`) && strings.Contains(h, `DeviceId="`) && strings.Contains(h, `Version="0.1.6"`) {
+		if strings.Contains(h, `Client="MyDouyin"`) && strings.Contains(h, `Device="MyDouyin"`) && strings.Contains(h, `DeviceId="`) && strings.Contains(h, wantVersion) {
 			hasDeviceAuth = true
 			break
 		}
 	}
 	embyLog.mu.Unlock()
 	if !hasDeviceAuth {
-		t.Fatalf("expected X-Emby-Authorization header with Client/Device/DeviceId/Version, got %v", embyLog.authHeaders)
+		t.Fatalf("expected X-Emby-Authorization header with Client/Device/DeviceId and %s", wantVersion)
 	}
 
 	// Verify secrets never appear in emby-kv.json or SettingsSchema.Value.
@@ -781,10 +788,7 @@ func TestEmbyEndToEndWorkflow(t *testing.T) {
 			t.Fatalf("secret %q leaked into emby-kv.json", secret)
 		}
 	}
-	secInfo, err := os.Stat(filepath.Join(profileDir, "emby-secrets.json"))
-	if err != nil || secInfo.Mode().Perm() != 0o600 {
-		t.Fatalf("emby-secrets.json mode err=%v perm=%v", err, secInfo)
-	}
+	assertEmbyPrivateFile(t, filepath.Join(profileDir, "emby-secrets.json"))
 	schema1, err := cfg.SettingsSchema(ctx)
 	if err != nil || schema1.StatusTone != "ok" {
 		t.Fatalf("connected SettingsSchema err=%v tone=%q", err, schema1.StatusTone)
@@ -1414,6 +1418,112 @@ func openTestEmby(t *testing.T, serverURL string, opts RegistryOptions) Instance
 	return inst
 }
 
+func TestEmbyCatalogCardClonePreservesMetadata(t *testing.T) {
+	t.Parallel()
+	card := CatalogCard{
+		TMDBTitle: "剧名", TMDBID: "42", OriginalTitle: "原名", EnglishTitle: "Title",
+		TitleLogoURL: "title.png", TMDBRating: "8.4",
+		Platforms: []PlatformLogo{{Name: "Studio", LogoURL: "studio.png"}},
+	}
+	got := cloneCatalogCard(card)
+	if got.TMDBTitle != card.TMDBTitle || got.TMDBID != card.TMDBID || got.OriginalTitle != card.OriginalTitle ||
+		got.EnglishTitle != card.EnglishTitle || got.TitleLogoURL != card.TitleLogoURL || got.TMDBRating != card.TMDBRating ||
+		!slices.Equal(got.Platforms, card.Platforms) {
+		t.Fatal("cloned card lost Emby metadata")
+	}
+	card.Platforms[0] = PlatformLogo{}
+	if got.Platforms[0].Name != "Studio" || got.Platforms[0].LogoURL != "studio.png" {
+		t.Fatal("cloned card aliases the original platform slice")
+	}
+}
+
+func TestEmbyHeroEnrichesOnlySelectedWorks(t *testing.T) {
+	t.Parallel()
+	mock, _ := newMockEmbyServer(t, "/emby")
+	defer mock.Close()
+	// The same works occur in several libraries. One poster must yield its
+	// place to a later backdrop; neither resume nor next-up consumes a slot.
+	const latest = `[
+		{"Id":"no-art","Type":"Movie"},
+		{"Id":"episode","Type":"Episode","BackdropImageTags":["e"]},
+		{"Id":"poster-a","Type":"Movie","ImageTags":{"Primary":"a"}},
+		{"Id":"poster-b","Type":"Movie","ImageTags":{"Primary":"b"}},
+		{"Id":"a","Type":"Movie","BackdropImageTags":["a"]},
+		{"Id":"b","Type":"Series","BackdropImageTags":["b"]},
+		{"Id":"c","Type":"Movie","BackdropImageTags":["c"]},
+		{"Id":"d","Type":"Movie","BackdropImageTags":["d"]},
+		{"Id":"e","Type":"Movie","BackdropImageTags":["e"]},
+		{"Id":"f","Type":"Movie","BackdropImageTags":["f"]}
+	]`
+	var mu sync.Mutex
+	var lookups []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case strings.HasSuffix(r.URL.Path, "/Items/Latest"):
+			_, _ = io.WriteString(w, latest)
+		case strings.HasPrefix(r.URL.Path, "/emby/Users/u_admin_01/Items/") && !strings.HasSuffix(r.URL.Path, "/Items/Resume"):
+			mu.Lock()
+			lookups = append(lookups, filepath.Base(r.URL.Path))
+			mu.Unlock()
+			http.NotFound(w, r) // no external metadata provider needed
+		default:
+			mock.Config.Handler.ServeHTTP(w, r)
+		}
+	}))
+	defer srv.Close()
+	inst := openTestEmby(t, srv.URL, RegistryOptions{})
+	if _, err := inst.HomeFeed(context.Background(), ""); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	slices.Sort(lookups)
+	if want := []string{"a", "b", "c", "d", "e", "f", "poster-a"}; !slices.Equal(lookups, want) {
+		t.Fatalf("hero lookups = %v, want %v", lookups, want)
+	}
+}
+
+func TestEmbyEpisodeThumbnails(t *testing.T) {
+	t.Parallel()
+	srv, _ := newMockEmbyServer(t, "/emby")
+	defer srv.Close()
+	inst := openTestEmby(t, srv.URL, RegistryOptions{})
+	ctx := context.Background()
+	eps, err := inst.AllEpisodes(ctx, "ser_frieren")
+	if err != nil || len(eps) != 4 {
+		t.Fatalf("AllEpisodes: count=%d err=%v", len(eps), err)
+	}
+	for _, tc := range []struct {
+		ep        EpisodeItem
+		path, tag string
+	}{
+		{eps[0], "/emby/Items/ep_s1e1/Images/Thumb", "tag_ep1_t"},
+		{eps[2], "/emby/Items/ep_s2e1/Images/Primary", "tag_ep21_p"},
+	} {
+		u, err := url.Parse(tc.ep.ThumbnailURL)
+		if err != nil || u.Scheme+"://"+u.Host != srv.URL || u.Path != tc.path || u.Query().Get("tag") != tc.tag || u.Query().Get("maxWidth") != "480" {
+			t.Fatalf("incorrect episode thumbnail for %s", tc.ep.ID)
+		}
+		// Fetch from the authenticated mock, without reporting token-bearing URLs.
+		resp, err := srv.Client().Get(tc.ep.ThumbnailURL)
+		if err != nil {
+			t.Fatalf("cannot fetch thumbnail for %s", tc.ep.ID)
+		}
+		_, decodeErr := png.DecodeConfig(resp.Body)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK || decodeErr != nil {
+			t.Fatalf("invalid thumbnail for %s: status=%d", tc.ep.ID, resp.StatusCode)
+		}
+	}
+	if eps[3].ThumbnailURL != "" {
+		t.Fatal("episode without image tags must not invent a thumbnail")
+	}
+	page, err := inst.Episodes(ctx, "ser_frieren", 2, 1)
+	if err != nil || len(page.Episodes) != 1 || page.Episodes[0].ThumbnailURL != eps[2].ThumbnailURL {
+		t.Fatal("paginated episodes lost their thumbnail")
+	}
+}
+
 // An episode card lists its whole series, or itself alone when the series can't
 // be read or doesn't list it: the card must still play (#1358).
 func TestEmbyEpisodeCardListsSeriesOrItself(t *testing.T) {
@@ -1463,6 +1573,9 @@ func TestEmbyEpisodeCardListsSeriesOrItself(t *testing.T) {
 			}
 			if !slices.Equal(got, tc.want) {
 				t.Fatalf("AllEpisodes(%s) = %v, want %v", tc.card, got, tc.want)
+			}
+			if tc.card == "ep_s2e1" && len(eps) == 1 && eps[0].ThumbnailURL == "" {
+				t.Fatal("standalone episode lost its thumbnail")
 			}
 		})
 	}

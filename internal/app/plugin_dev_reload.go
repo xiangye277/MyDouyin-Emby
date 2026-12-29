@@ -251,6 +251,13 @@ func (a *app) pluginReloadContent(p *pluginApp) {
 	if a == nil || p == nil {
 		return
 	}
+	if p.id == "emby" {
+		// The same item id can belong to a different server after reconnecting.
+		p.rexAccountGen++
+		p.rexHeroCollected, p.rexHeroCollectBusy = nil, nil
+		p.rexFavorites, p.rexCatalogDraft, p.rexCatalogSortOpen = nil, nil, false
+		p.rexHeroIndex = 0
+	}
 	p.homeGen++
 	p.homeLoaded = false
 	p.homeLoading = false

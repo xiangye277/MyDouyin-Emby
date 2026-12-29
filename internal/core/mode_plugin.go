@@ -808,6 +808,12 @@ func (p *pluginMode) catalogCard(c plugin.CatalogCard) MediaCard {
 			"workId":      c.WorkID,
 		},
 	}
+	if id := strings.TrimSpace(c.TMDBID); id != "" {
+		card.Extra["tmdbId"] = id
+	}
+	if backdrop := strings.TrimSpace(c.BackdropURL); backdrop != "" {
+		card.Extra["backdrop"] = p.mediaImageURL(backdrop)
+	}
 	if kind == plugin.ContentKindList {
 		card.Extra["folder"] = true // opened as channel folder:<id>
 	}
@@ -2517,6 +2523,25 @@ func (p *pluginMode) Play(ctx context.Context, scope *PlayScope, req PlayRequest
 	if p.keepsSkips() && !isLive && !res.IsAudioOnly() {
 		rule := tvbox.LoadDramaSkip(p.e.profileDir, p.skipSource(), variantID)
 		sess.CanSetSkip, sess.SkipIntroSec, sess.SkipOutroSec = true, rule.IntroSec, rule.OutroSec
+		if p.mode == "emby" && bundleErr == nil && strings.TrimSpace(bundle.Detail.Card.TMDBID) != "" {
+			mediaType, season, episode := "movie", 0, 0
+			if len(eps) > 0 {
+				mediaType, season, episode = "tv", 1, max(req.EpisodeIndex+1, 1)
+				if idx >= 0 && idx < len(eps) {
+					if s, e, ok := parseSeasonEpisode(eps[idx].Title); ok {
+						season, episode = s, e
+					}
+				}
+			}
+			if intro, credits, ok := fetchGatewaySegments(ctx, strings.TrimSpace(bundle.Detail.Card.TMDBID), mediaType, season, episode); ok {
+				if intro > 0 {
+					sess.SkipIntroSec = intro
+				}
+				if credits > 0 && sess.DurationSec > credits {
+					sess.SkipOutroSec = sess.DurationSec - credits
+				}
+			}
+		}
 	}
 	if isLive {
 		sess.Description = adaptFirst(bundle.Detail.Description, card.Description)

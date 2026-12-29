@@ -196,6 +196,31 @@ class PhoneBrowseUiTest {
         assertEquals(PhoneCardStyle.HONGGUO_ROW, rank.filterIsInstance<PhoneBrowseSection.Grid>().single().style)
     }
 
+    @Test
+    fun embyUsesLandscapeHomeAndPosterOrListLibrary() {
+        val channels = listOf(
+            ChannelTab("home", "首页", ChannelKind.GRID),
+            ChannelTab("movies", "电影", ChannelKind.GRID),
+        )
+        val page = FeedPage(items = cards(Mode.EMBY, 12))
+        val home = phoneBrowseSections(Mode.EMBY, channels[0], channels, page, firstPageCount = 12, hongguoList = false)
+        assertTrue(home[0] is PhoneBrowseSection.Hero)
+        assertEquals(PhoneBrowseSection.Resume, home[1])
+        val now = home.last() as PhoneBrowseSection.Grid
+        assertEquals("正在热映", now.title)
+        assertEquals(PhoneCardStyle.LANDSCAPE, now.style)
+        assertEquals(page.items.map { it.id }.toSet(), home.flatMap(::ids).toSet())
+        assertEquals(12, home.flatMap(::ids).size)
+
+        val posters = phoneBrowseSections(Mode.EMBY, channels[1], channels, page, firstPageCount = 12, hongguoList = false, embyList = false)
+        val posterGrid = posters.filterIsInstance<PhoneBrowseSection.Grid>().last()
+        assertEquals("影视库 · 电影", posterGrid.title)
+        assertEquals(PhoneCardStyle.DRAMA_POSTER, posterGrid.style)
+
+        val list = phoneBrowseSections(Mode.EMBY, channels[1], channels, page, firstPageCount = 12, hongguoList = false, embyList = true)
+        assertEquals(PhoneCardStyle.HONGGUO_ROW, list.filterIsInstance<PhoneBrowseSection.Grid>().last().style)
+    }
+
     /** #1658: 我的 → 关注的人 is accounts only, which every other channel leaves out. */
     @Test
     fun douyinMineListsTheAccountsFollowed() {

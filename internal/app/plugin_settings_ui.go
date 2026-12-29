@@ -23,17 +23,18 @@ func init() {
 }
 
 type pluginSettingsState struct {
-	open    bool
-	loading bool
-	busy    bool
-	loaded  bool
-	err     string
-	notice  string
-	schema  plugin.SettingsSchema
-	drafts  map[string]string
-	boxes   map[string]ui.Handle
-	scroll  ui.ScrollState
-	gen     int
+	open             bool
+	embyPlaybackOnly bool
+	loading          bool
+	busy             bool
+	loaded           bool
+	err              string
+	notice           string
+	schema           plugin.SettingsSchema
+	drafts           map[string]string
+	boxes            map[string]ui.Handle
+	scroll           ui.ScrollState
+	gen              int
 }
 
 func (s *pluginSettingsState) applySchema(schema plugin.SettingsSchema) {
@@ -171,10 +172,11 @@ func (a *app) pluginOpenSettings(p *pluginApp) {
 	if p == nil {
 		return
 	}
+	p.settings.embyPlaybackOnly = false
 	p.settings.open = true
 	p.settings.err = ""
 	p.settings.notice = ""
-	if pluginHasDeclarativeSettings(p) {
+	if pluginHasDeclarativeSettings(p) && !(p.id == "emby" && p.settings.busy) {
 		a.pluginLoadSettingsSchema(p)
 	}
 }
@@ -213,13 +215,10 @@ func (a *app) pluginSettingsTopRight(c *ui.Context, p *pluginApp) {
 		}
 	})
 	if btn.Clicked() {
-		p.settings.open = !p.settings.open
 		if p.settings.open {
-			p.settings.err = ""
-			p.settings.notice = ""
-			if pluginHasDeclarativeSettings(p) {
-				a.pluginLoadSettingsSchema(p)
-			}
+			p.settings.open = false
+		} else {
+			a.pluginOpenSettings(p)
 		}
 	}
 }
@@ -307,6 +306,20 @@ func (a *app) pluginSettingsDialog(c *ui.Context, p *pluginApp) {
 	}
 	prefix := "pl-" + p.id + "-settings"
 	hasDecl := pluginHasDeclarativeSettings(p)
+	playbackOnly := p.id == "emby" && p.settings.embyPlaybackOnly && hasDecl
+	// Scope the view, not the schema: actions, drafts and refreshes still use
+	// the complete plugin settings. Keep its scroll position separate, too.
+	sections := p.settings.schema.Sections
+	if playbackOnly {
+		prefix += "-playback"
+		sections = nil
+		for i, sec := range p.settings.schema.Sections {
+			if sec.ID == "playback" {
+				sections = p.settings.schema.Sections[i : i+1]
+				break
+			}
+		}
+	}
 	panelW, panelH, topPad := dialogSafeSize(c, 560, 632, 32, 48)
 	maxBodyH := max(float32(220), panelH-200)
 	title := strings.TrimSpace(p.settings.schema.Title)
@@ -346,13 +359,15 @@ func (a *app) pluginSettingsDialog(c *ui.Context, p *pluginApp) {
 					}
 				})
 
-				a.pluginRenderThemeSettingsSection(c, p, prefix+"-theme")
+				if !playbackOnly {
+					a.pluginRenderThemeSettingsSection(c, p, prefix+"-theme")
+				}
 
 				if !hasDecl {
 					return
 				}
 
-				if status := strings.TrimSpace(p.settings.schema.Status); status != "" {
+				if status := strings.TrimSpace(p.settings.schema.Status); !playbackOnly && status != "" {
 					var stBg, stBd, stFg ui.Color
 					switch strings.ToLower(strings.TrimSpace(p.settings.schema.StatusTone)) {
 					case "ok":
@@ -385,17 +400,28 @@ func (a *app) pluginSettingsDialog(c *ui.Context, p *pluginApp) {
 					})
 				}
 
-				ui.Scroll(c.Key(prefix + "-scroll")).MaxHeight(maxBodyH).TrackScroll(&p.settings.scroll).Children(func() {
+				scroll := ui.Scroll(c.Key(prefix + "-scroll")).MaxHeight(maxBodyH)
+				if !playbackOnly {
+					scroll.TrackScroll(&p.settings.scroll)
+				}
+				scroll.Children(func() {
 					ui.Column(c.Key(prefix+"-body")).Gap(12).Padding(0, 4, 4, 0).Children(func() {
 						if p.settings.loading && !p.settings.loaded {
 							ui.Text(c, tl("加载中…")).FontSize(13).TextColor(pal.muted).Padding(16, 4)
 							return
 						}
-						if len(p.settings.schema.Sections) == 0 {
+						if playbackOnly && len(sections) == 0 {
+							rawText(c, "当前插件未提供播放偏好分组").FontSize(13).TextColor(pal.muted)
+							if a.embyRexActionButton(c, prefix+"-all", "查看全部设置") {
+								p.settings.embyPlaybackOnly = false
+							}
+							return
+						}
+						if len(sections) == 0 {
 							ui.Text(c, tl("暂无可配置项")).FontSize(13).TextColor(pal.muted).Padding(16, 4)
 							return
 						}
-						for si, sec := range p.settings.schema.Sections {
+						for si, sec := range sections {
 							secKey := prefix + "-sec-" + pluginFirstNonEmpty(sec.ID, strconv.Itoa(si))
 							a.pluginRenderSettingsSection(c, p, secKey, sec)
 						}

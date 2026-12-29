@@ -358,6 +358,7 @@ func cloneCatalogCard(c CatalogCard) CatalogCard {
 	}
 	for _, s := range []*string{&out.ID, &out.WorkID, &out.Title, &out.ContentKind, &out.KindLabel, &out.Area, &out.Language,
 		&out.PosterURL, &out.BackdropURL, &out.Remarks, &out.Description, &out.Score, &out.CoverAspect, &out.Aspect, &out.AvatarURL,
+		&out.TMDBTitle, &out.TMDBID, &out.OriginalTitle, &out.EnglishTitle, &out.TitleLogoURL, &out.TMDBRating,
 		&out.AuthorID, &out.AuthorToken, &out.AuthorHandle, &out.AuthorVerified, &out.RepostedBy, &out.ReplyTo, &out.TimeText,
 		&out.PreviewURL, &out.PreviewURLKind} {
 		*s = strings.Clone(*s)
@@ -365,6 +366,12 @@ func cloneCatalogCard(c CatalogCard) CatalogCard {
 	out.Genres = cloneStringSlice(c.Genres)
 	out.Actors = cloneStringSlice(c.Actors)
 	out.Directors = cloneStringSlice(c.Directors)
+	if c.Platforms != nil {
+		out.Platforms = make([]PlatformLogo, len(c.Platforms))
+		for i, p := range c.Platforms {
+			out.Platforms[i] = PlatformLogo{Name: strings.Clone(p.Name), LogoURL: strings.Clone(p.LogoURL)}
+		}
+	}
 	out.Media = cloneGalleryImages(c.Media)
 	out.Social = cloneNoteSocial(c.Social)
 	out.Quoted = cloneQuotedPost(c.Quoted)
@@ -599,6 +606,7 @@ func cloneAudioTracks(in []AudioTrack) []AudioTrack {
 func cloneEpisodeItem(ep EpisodeItem) EpisodeItem {
 	return EpisodeItem{
 		ID:              strings.Clone(ep.ID),
+		ThumbnailURL:    strings.Clone(ep.ThumbnailURL),
 		Number:          ep.Number,
 		Track:           strings.Clone(ep.Track),
 		Key:             strings.Clone(ep.Key),

@@ -103,6 +103,8 @@ class Mode private constructor(
         // Keep the legacy icon and reader identity. The market now controls membership via /modes.
         val WEREAD: Mode = builtin("weread", "MyWXRead", "微信读书", 0xFF1E88E5, false, R.drawable.mode_weread)
         val DONGPIAN: Mode = builtin("dongpian", "MyDongpian", "懂片帝", 0xFF6366F1, false, R.drawable.mode_dongpian)
+        /** Preinstalled MyEmby plugin; icon 0 lets the runtime plugin icon be used. */
+        val EMBY: Mode = builtin("emby", "MyEmby", "Emby", 0xFF52B54B, false, 0)
 
         /** Canonical built-in mode list in default order. */
         val entries: List<Mode> = listOf(
@@ -559,6 +561,7 @@ data class PlaySession(
     val streamUrl: String,
     /** "hls" in the contract example; anything else falls back to the URL's extension. */
     val streamType: String = "",
+    val localUri: String = "",
     val headers: Map<String, String> = emptyMap(),
     val audioUrl: String = "",
     val volumeGain: Float = 1f,
@@ -871,6 +874,25 @@ data class DownloadRequest(
  * downloading, completed, failed or canceled; [streamType] "progressive" is one file at [filePath],
  * "hls" a local playlist the core serves at [fileUrl].
  */
+@Serializable
+data class LocalMediaEntry(
+    val id: String = "",
+    val title: String = "",
+    val uri: String = "",
+    val displayName: String = "",
+    val kind: String = "folder",
+    val addedAt: Long = 0,
+)
+
+@Serializable
+data class CacheClearResult(
+    val ok: Boolean = false,
+    val source: String = "",
+    val kind: String = "",
+    val removedFiles: Int = 0,
+    val removedBytes: Long = 0,
+)
+
 @Serializable
 data class DownloadItem(
     val jobId: String,

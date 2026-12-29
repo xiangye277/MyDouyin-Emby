@@ -404,6 +404,10 @@ const (
 	pluginRootShortDrama
 	pluginRootCalendar
 	pluginRootAISearch
+	pluginRootMine
+	pluginRootWatching
+	pluginRootResources
+	pluginRootLocal
 	pluginRootWaterfall // a waterfall plugin's channels (plugin_waterfall.go)
 	pluginRootFeed      // a feed plugin's two-column Q&A timeline (plugin_feed.go)
 	pluginRootTimeline  // a timeline plugin's channels (plugin_timeline.go)
@@ -419,6 +423,14 @@ func (r pluginRootKind) title() string {
 		return "追剧周表"
 	case pluginRootAISearch:
 		return "AI 找片"
+	case pluginRootMine:
+		return "我的"
+	case pluginRootWatching:
+		return "在看"
+	case pluginRootResources:
+		return "资源库"
+	case pluginRootLocal:
+		return "本地"
 	default:
 		return "推荐"
 	}
@@ -561,19 +573,20 @@ type pluginAISearchState struct {
 }
 
 type pluginPage struct {
-	kind        pluginPageKind
-	title       string
-	query       string
-	sort        string              // search sort mode (e.g. Top / Latest / Media for timeline search)
-	list        string              // a full list (查看全部, a category) instead of a search
-	browse      *plugin.BrowseQuery // optional explicit query for tag/category navigation
-	search      *pluginCardList
-	player      *pluginPlayer
-	gallery     *pluginGallery
-	user        *pluginUserPage         // someone's page (plugin_people.go), its notes the search list
-	feedQ       *pluginFeedQuestion     // an in-feed question detail page (plugin_feed.go)
-	comicDetail *pluginComicDetailState // a comic's detail and chapters (plugin_comic.go)
-	comicReader *pluginComicReaderState // a comic chapter reader (plugin_comic.go)
+	kind              pluginPageKind
+	title             string
+	query             string
+	sort              string              // search sort mode (e.g. Top / Latest / Media for timeline search)
+	list              string              // a full list (查看全部, a category) instead of a search
+	browse            *plugin.BrowseQuery // optional explicit query for tag/category navigation
+	search            *pluginCardList
+	rexSearchListView bool
+	player            *pluginPlayer
+	gallery           *pluginGallery
+	user              *pluginUserPage         // someone's page (plugin_people.go), its notes the search list
+	feedQ             *pluginFeedQuestion     // an in-feed question detail page (plugin_feed.go)
+	comicDetail       *pluginComicDetailState // a comic's detail and chapters (plugin_comic.go)
+	comicReader       *pluginComicReaderState // a comic chapter reader (plugin_comic.go)
 
 	// A reader page hosts MyFanqie's reader (plugin_reader.go).
 	readerOpening bool               // waiting for the book's resume position
@@ -603,14 +616,15 @@ func (h *pluginHomePreload) cards(cards []plugin.CatalogCard, more bool) []plugi
 }
 
 type pluginApp struct {
-	id       string
-	manifest plugin.Manifest
-	inst     plugin.Instance
-	openErr  string // why inst is nil
-	hist     *plugin.HistoryStore
-	proxyURL string
-	img      *images
-	posters  plugin.PosterStore
+	id        string
+	manifest  plugin.Manifest
+	inst      plugin.Instance
+	openErr   string // why inst is nil
+	hist      *plugin.HistoryStore
+	watchlist *plugin.WatchlistStore
+	proxyURL  string
+	img       *images
+	posters   plugin.PosterStore
 
 	bookSource *pluginBookSource // a reader plugin's books in MyFanqie's reader
 	comic      pluginComicState  // comic reader prefs & source manager state (plugin_comic*.go)
@@ -619,29 +633,74 @@ type pluginApp struct {
 	root  pluginRootKind
 	stack []*pluginPage
 
-	wf            pluginWaterfall
-	feed          pluginFeed
-	tl            pluginTimeline
-	ui            pluginUIScale
-	noteSegsCache noteSegCache
+	wf                 pluginWaterfall
+	feed               pluginFeed
+	tl                 pluginTimeline
+	ui                 pluginUIScale
+	noteSegsCache      noteSegCache
+	rexListView        bool // MyEmby M2: true = Rex list view, false = poster wall
+	rexHeroIndex       int  // MyEmby M1: selected Hero card in the Rex carousel
+	rexHeroCollected   map[string]bool
+	rexHeroCollectBusy map[string]bool
+	rexAccountGen      uint64
+	rexHeroNext        time.Time
+	rexHeroHold        bool
+	rexCatalogDraft    map[string]string
+	rexCatalogSortOpen bool
+	rexWatchingTab     int // MyEmby 在看: selected tab
+	rexCalendarRows    []embyCalendarRow
+	rexCalendarAt      time.Time
+	rexCalendarLoading bool
+	rexCalendarGen     uint64
+	rexFavorites       *pluginPage
+	rexResJSON         []byte
+	rexResRunErr       string
+	rexResParams       string
+	rexResQuery        string
+	rexResProvider     string
+	rexLocalTab        int
+	rexLocalQuery      string
+	rexImportFolders   []string
+	rexImportFiles     []localFile
+	rexImportLoading   bool
+	rexImportScanErr   bool
+	rexPickedFiles     []localFile
+	rexImportPicking   bool
+	rexCoverUsageAt    time.Time
+	rexCoverCounting   bool
+	rexCoverCount      int
+	rexCoverBytes      int64
+	rexRatings         map[string]map[string]string
+	rexRatingsAt       map[string]time.Time
+	rexRatingBusy      map[string]bool
+	rexResLoaded       bool
+	rexResLoading      bool
+	rexResRunning      bool
+	rexResRunGen       uint64
+	rexResModule       int // 0 = list, otherwise module index + 1
+	rexResFn           string
+	rexResOut          string
+	rexResErr          string
 
-	historyPage   int
-	homeSections  []plugin.FeedSection
-	homeSecIndex  map[string]int
-	homeBatch     map[string]int  // a "batch" section's first card shown (换一批)
-	homeExpand    map[string]bool // a "tiles" section shows all its cards
-	readingFilled bool            // pluginFillReading ran this session
-	readSync      pluginReadSync  // a reader plugin's reading on other devices
-	homeCursor    string
-	homeHasMore   bool
-	homeLoaded    bool
-	homeLoading   bool
-	homeErr       string
-	homeGen       int
-	homeScroll    ui.ScrollState
-	homeSticky    pluginStickyBar
-	homeAuto      autoPager
-	homePreload   pluginHomePreload
+	historyPage         int
+	homeSections        []plugin.FeedSection
+	homeSecIndex        map[string]int
+	homeBatch           map[string]int  // a "batch" section's first card shown (换一批)
+	homeExpand          map[string]bool // a "tiles" section shows all its cards
+	readingFilled       bool            // pluginFillReading ran this session
+	readSync            pluginReadSync  // a reader plugin's reading on other devices
+	homeCursor          string
+	homeHasMore         bool
+	homeLoaded          bool
+	homeLoading         bool
+	rexHomeSkeleton     bool
+	rexHomeAppendFailed bool
+	homeErr             string
+	homeGen             int
+	homeScroll          ui.ScrollState
+	homeSticky          pluginStickyBar
+	homeAuto            autoPager
+	homePreload         pluginHomePreload
 
 	catFilters         map[string]string
 	catalog            *pluginCardList
@@ -820,6 +879,9 @@ func (p *pluginApp) availableRoots() []pluginRootKind {
 	if len(out) == 0 {
 		out = append(out, pluginRootHome)
 	}
+	if p.id == "emby" {
+		out = append(out, pluginRootWatching, pluginRootMine, pluginRootResources, pluginRootLocal)
+	}
 	return out
 }
 
@@ -873,6 +935,8 @@ func (p *pluginApp) activeCatalogChannel() (plugin.ChannelSpec, bool) {
 }
 
 func (p *pluginApp) resetCatalogFiltersForChannel(ch plugin.ChannelSpec) {
+	p.rexCatalogDraft = nil
+	p.rexCatalogSortOpen = false
 	p.catFilters = map[string]string{}
 	for _, fg := range ch.Filters {
 		if len(fg.Options) > 0 {
@@ -1171,9 +1235,15 @@ func (a *app) ensurePlugin(id string) *pluginApp {
 			existing.inst = inst
 			existing.hist = hist
 		}
+		if existing.watchlist == nil && id == "emby" {
+			existing.watchlist, _ = plugin.NewWatchlistStore(a.pluginWatchlistPath(id))
+		}
 		return existing
 	}
 	p := newPluginApp(id, m, inst, hist, a.proxyURL)
+	if id == "emby" {
+		p.watchlist, _ = plugin.NewWatchlistStore(a.pluginWatchlistPath(id))
+	}
 	p.openErr = openErr
 	a.startInstance(p)
 	p.initImages(a)
@@ -1309,6 +1379,22 @@ func (a *app) pluginPopFor(p *pluginApp) bool {
 		return false
 	}
 	top := p.stack[len(p.stack)-1]
+	if p.id == "emby" && top.kind == pluginPagePlayer && top.player != nil && top.player == p.player {
+		pl := top.player
+		if pl.rexFromDetail && !pl.detailOnly {
+			resume := pl.resume
+			if pl.pl.vp != nil {
+				resume = pl.currentPos()
+			}
+			a.pluginStopPlayerFor(p)
+			pl.detailOnly, pl.rexFromDetail = true, false
+			pl.resume, pl.lastAt = resume, resume
+			pl.detailLoading, pl.dmLoading = false, false
+			pl.rexDetailSeason = ""
+			p.player = pl
+			return true
+		}
+	}
 	p.stack[len(p.stack)-1] = nil
 	p.stack = p.stack[:len(p.stack)-1]
 	if top.gallery != nil && top.gallery.cancel != nil {
@@ -1326,6 +1412,9 @@ func (a *app) pluginPopFor(p *pluginApp) bool {
 	}
 	if top.kind == pluginPageComicDetail {
 		a.pluginComicCloseDetail(top.comicDetail)
+	}
+	if prev := p.top(); p.id == "emby" && prev != nil && prev.kind == pluginPagePlayer && prev.player != nil && prev.player.detailOnly {
+		p.player = prev.player
 	}
 	return true
 }
@@ -1392,6 +1481,16 @@ func (a *app) pluginEscape() bool {
 	if a.pluginFeedEscape(p) {
 		return true
 	}
+	if p != nil && p.id == "emby" {
+		if p.top() == nil && p.root == pluginRootResources && p.rexResModule != 0 {
+			p.embyRexLeaveResourceDetail()
+			return true
+		}
+		if top := p.top(); top != nil && top.kind == pluginPagePlayer && top.player != nil && !top.player.detailOnly && top.player.drawerOpen {
+			top.player.drawerOpen = false
+			return true
+		}
+	}
 	if p != nil && len(p.stack) > 0 {
 		a.pluginPopFor(p)
 		return true
@@ -1437,7 +1536,7 @@ func (a *app) pluginRefreshRootFor(p *pluginApp) bool {
 	case pluginRootHome:
 		did := false
 		if p.hasCap(plugin.CapHome) {
-			a.pluginLoadHomeFor(p, false)
+			a.pluginLoadHomeWithSnapshot(p, false, p.id == "emby" && p.homeLoaded)
 			did = true
 		}
 		if p.hasCap(plugin.CapReader) {
@@ -1547,6 +1646,10 @@ func (a *app) pluginAlive(p *pluginApp) bool {
 }
 
 func (a *app) pluginLoadHomeFor(p *pluginApp, more bool) {
+	a.pluginLoadHomeWithSnapshot(p, more, false)
+}
+
+func (a *app) pluginLoadHomeWithSnapshot(p *pluginApp, more, keepSnapshot bool) {
 	if p == nil || p.inst == nil || p.homeLoading {
 		return
 	}
@@ -1558,19 +1661,32 @@ func (a *app) pluginLoadHomeFor(p *pluginApp, more bool) {
 		cursor = p.homeCursor
 	} else {
 		p.homeGen++
-		p.homeSections = nil
-		p.homeSecIndex = map[string]int{}
-		p.homeCursor = ""
-		p.homeHasMore = false
-		p.homeLoaded = false
-		pluginResetScrollAndSticky(&p.homeScroll, &p.homeSticky)
-		p.homeAuto = autoPager{}
-		p.homePreload = pluginHomePreload{}
-		p.readSync = pluginReadSync{} // another account's, perhaps, after signing in or out
+		if !keepSnapshot {
+			p.homeSections = nil
+			p.homeSecIndex = map[string]int{}
+			p.homeCursor = ""
+			p.homeHasMore = false
+			p.homeLoaded = false
+			pluginResetScrollAndSticky(&p.homeScroll, &p.homeSticky)
+			p.homeAuto = autoPager{}
+			p.homePreload = pluginHomePreload{}
+			p.readSync = pluginReadSync{} // another account's, perhaps, after signing in or out
+		}
 	}
 	p.homeLoading = true
+	p.rexHomeSkeleton = false
+	p.rexHomeAppendFailed = false
 	p.homeErr = ""
 	gen := p.homeGen
+	if p.id == "emby" && !more {
+		time.AfterFunc(250*time.Millisecond, func() {
+			a.post(func() {
+				if a.pluginAlive(p) && p.homeGen == gen && p.homeLoading {
+					p.rexHomeSkeleton = true
+				}
+			})
+		})
+	}
 	inst := p.inst
 	var comicMgr *comic.Manager
 	var comicExploreSrc string
@@ -1599,9 +1715,17 @@ func (a *app) pluginLoadHomeFor(p *pluginApp, more bool) {
 				return
 			}
 			p.homeLoading = false
+			p.rexHomeSkeleton = false
 			if err != nil {
 				p.homeErr = err.Error()
+				p.rexHomeAppendFailed = more
 				return
+			}
+			if !more && keepSnapshot {
+				p.homeSections = nil
+				p.homeSecIndex = nil
+				p.homeAuto = autoPager{}
+				p.homePreload = pluginHomePreload{}
 			}
 			p.homeLoaded = true
 			p.homeErr = ""
@@ -1922,6 +2046,9 @@ func (a *app) pluginSearchFor(p *pluginApp, raw string) {
 	// A full list (category, ranking, shelf) is a search page too, but its
 	// list wins over a query: a search typed there gets a page of its own.
 	if top := p.top(); top != nil && top.kind == pluginPageSearch && top.list == "" {
+		if p.id == "emby" && top.search != nil && top.search.loading && top.query != q {
+			top.search.reset() // reject an earlier search that completes out of order
+		}
 		top.query = q
 		top.title = q
 		if pluginIsTimeline(p) && top.sort == "" {

@@ -18,7 +18,7 @@ declare const host: {
   nowMillis(): number;
 };
 
-export const PLUGIN_VERSION = "0.1.6";
+export const PLUGIN_VERSION = "0.1.7";
 export const CLIENT_NAME = "MyDouyin";
 export const COMPAT_CLIENT_NAME = "Emby for Android";
 export const TICKS_PER_SECOND = 10_000_000;

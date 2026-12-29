@@ -384,6 +384,66 @@ final class CoreClient: Sendable {
         }
     }
 
+    /// 待看, kept by the core separately from favorites and history.
+    func watchlist() async throws -> [CoreMediaCard] {
+        try await get(["hub", "watchlist"])
+    }
+
+    func setWatchlist(_ card: CoreMediaCard, saved: Bool) async throws {
+        if saved {
+            try await send("PUT", ["hub", "watchlist"], body: card)
+        } else {
+            try await send("DELETE", ["hub", "watchlist"], query: ["source": card.source.rawValue, "id": card.id])
+        }
+    }
+
+    func subscriptions() async throws -> [CoreMediaCard] {
+        try await get(["hub", "subscriptions"])
+    }
+
+    func setSubscription(_ card: CoreMediaCard, saved: Bool) async throws {
+        if saved {
+            try await send("PUT", ["hub", "subscriptions"], body: card)
+        } else {
+            try await send("DELETE", ["hub", "subscriptions"], query: ["source": card.source.rawValue, "id": card.id])
+        }
+    }
+
+    func calendar() async throws -> [CoreCalendarItem] {
+        try await get(["hub", "calendar"])
+    }
+
+    func rexResources() async throws -> CoreRexResources {
+        try await get(["hub", "rex", "resources"])
+    }
+
+    func clearCache(source: String = "emby", kind: String = "covers") async throws -> CoreCacheClearResult {
+        try await send("POST", ["hub", "cache", "clear"], body: ["source": source, "kind": kind])
+    }
+
+    func localItems() async throws -> [CoreLocalMediaEntry] {
+        try await get(["hub", "local", "items"])
+    }
+
+    func addLocalItem(
+        uri: String,
+        kind: String = "folder",
+        title: String = "",
+        displayName: String = ""
+    ) async throws -> CoreLocalMediaEntry {
+        try await send("POST", ["hub", "local", "items"], body: [
+            "uri": uri, "kind": kind, "title": title, "displayName": displayName,
+        ])
+    }
+
+    func removeLocalItem(id: String) async throws {
+        try await send("DELETE", ["hub", "local", "items"], query: ["id": id])
+    }
+
+    func rexRun(module: String, function: String, params: [String: JSONValue] = [:]) async throws -> JSONValue {
+        try await send("POST", ["hub", "rex", "run"], body: CoreRexRunRequest(module: module, function: function, params: params))
+    }
+
     // MARK: - Offline downloads
 
     func downloads() async throws -> [CoreDownloadItem] {

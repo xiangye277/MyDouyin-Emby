@@ -24,6 +24,7 @@ import androidx.media3.common.Player
 import coil3.ImageLoader
 import dev.margbug.mydouyin.tv.R
 import dev.margbug.mydouyin.tv.core.AISearchResponse
+import dev.margbug.mydouyin.tv.core.LocalMediaEntry
 import dev.margbug.mydouyin.tv.core.AddSourceRequest
 import dev.margbug.mydouyin.tv.core.AuthStatus
 import dev.margbug.mydouyin.tv.core.CAP_COMIC
@@ -2880,6 +2881,154 @@ class AppViewModel internal constructor(
     var bookmarks by mutableStateOf<Load<List<MediaCard>>>(Load.Loading)
         private set
     private var bookmarkJob: Job? = null
+    var watchlist by mutableStateOf<List<MediaCard>>(emptyList())
+        private set
+    private var watchlistJob: Job? = null
+    var subscriptions by mutableStateOf<List<MediaCard>>(emptyList())
+        private set
+    var subscriptionCalendar by mutableStateOf<List<JsonObject>>(emptyList())
+        private set
+    private var subscriptionJob: Job? = null
+    var rexResources by mutableStateOf<JsonObject?>(null)
+        private set
+    var rexResourcesError by mutableStateOf("")
+        private set
+    var rexRunResult by mutableStateOf("")
+        private set
+    var rexRunError by mutableStateOf("")
+        private set
+    private var rexJob: Job? = null
+    var cacheClearMessage by mutableStateOf("")
+        private set
+    var localItems by mutableStateOf<List<LocalMediaEntry>>(emptyList())
+        private set
+
+    fun refreshLocalItems() {
+        val c = client ?: return
+        viewModelScope.launch {
+            runCatching { c.localItems() }.onSuccess { localItems = it }
+        }
+    }
+
+    fun registerLocalFolder(uri: String) {
+        val c = client ?: return
+        viewModelScope.launch {
+            runCatching { c.addLocalItem(uri, "folder") }
+                .onSuccess { refreshLocalItems() }
+                .onFailure { showToast("导入失败：${it.message ?: "未知错误"}") }
+        }
+    }
+
+    fun registerScannedFiles(files: List<dev.margbug.mydouyin.tv.ui.phone.ScannedLocalFile>) {
+        val c = client ?: return
+        viewModelScope.launch {
+            var failed = 0
+            for (file in files) {
+                runCatching { c.addLocalItem(file.uri, "file", file.title, file.displayName) }
+                    .onFailure { failed++ }
+            }
+            refreshLocalItems()
+            if (failed > 0) showToast("有 $failed 个本地文件登记失败")
+        }
+    }
+
+    fun removeLocalItem(id: String) {
+        val c = client ?: return
+        viewModelScope.launch {
+            runCatching { c.removeLocalItem(id) }.onSuccess { refreshLocalItems() }
+        }
+    }
+
+    fun openLocalMedia(item: LocalMediaEntry) {
+        val c = client ?: return
+        viewModelScope.launch {
+            val session = runCatching { c.playLocal(item.id) }.getOrElse {
+                showToast("本地播放失败：${it.message ?: "未知错误"}")
+                return@launch
+            }
+            parkBackgroundAudio(session.source)
+            if (remote !is RemoteState.LongPlayer) intent(UiIntent.PlayLong(false))
+            playback.open(session, PlayRequest(source = session.source, id = session.id))
+        }
+    }
+
+    fun clearEmbyCache() {
+        val c = client ?: return
+        viewModelScope.launch {
+            runCatching { c.clearCache() }.onSuccess {
+                cacheClearMessage = "已清理 ${it.removedFiles} 个封面缓存"
+            }.onFailure {
+                cacheClearMessage = "缓存清理失败：${it.message ?: "未知错误"}"
+            }
+        }
+    }
+
+    fun refreshRexResources() {
+        val c = client ?: return
+        rexJob?.cancel()
+        rexJob = viewModelScope.launch {
+            val result = runCatching { c.rexResources() }
+            result.onSuccess {
+                rexResources = it
+                rexResourcesError = ""
+            }.onFailure {
+                rexResourcesError = it.message ?: "资源库不可用"
+            }
+        }
+    }
+
+    fun runRex(module: String, function: String, params: JsonObject = JsonObject(emptyMap())) {
+        val c = client ?: return
+        viewModelScope.launch {
+            val result = runCatching { c.rexRun(module, function, params) }
+            result.onSuccess {
+                rexRunResult = it.toString()
+                rexRunError = ""
+            }.onFailure {
+                rexRunError = it.message ?: "调用失败"
+            }
+        }
+    }
+
+    fun refreshSubscriptions() {
+        val c = client ?: return
+        subscriptionJob?.cancel()
+        subscriptionJob = viewModelScope.launch {
+            val subs = runCatching { c.subscriptions() }.getOrDefault(emptyList())
+            val cal = runCatching { c.calendar() }.getOrDefault(emptyList())
+            subscriptions = subs
+            subscriptionCalendar = cal
+        }
+    }
+
+    fun inSubscriptions(card: MediaCard): Boolean = subscriptions.any { it.source == card.source && it.id == card.id }
+
+    fun toggleSubscription(card: MediaCard) {
+        val c = client ?: return
+        viewModelScope.launch {
+            runCatching { c.setSubscription(card, !inSubscriptions(card)) }.onSuccess { refreshSubscriptions() }
+        }
+    }
+
+    fun refreshWatchlist() {
+        val c = client ?: return
+        watchlistJob?.cancel()
+        watchlistJob = viewModelScope.launch {
+            val result = runCatching { c.watchlist() }
+            ensureActive()
+            result.onSuccess { watchlist = it }
+        }
+    }
+
+    fun inWatchlist(card: MediaCard): Boolean = watchlist.any { it.source == card.source && it.id == card.id }
+
+    fun toggleWatchlist(card: MediaCard) {
+        val c = client ?: return
+        val save = !inWatchlist(card)
+        viewModelScope.launch {
+            runCatching { c.setWatchlist(card, save) }.onSuccess { refreshWatchlist() }
+        }
+    }
 
     fun showBookmarks(show: Boolean) {
         showingBookmarks = show

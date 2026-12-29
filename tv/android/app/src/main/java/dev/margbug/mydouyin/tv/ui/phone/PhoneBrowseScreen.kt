@@ -1,8 +1,14 @@
 package dev.margbug.mydouyin.tv.ui.phone
 
 import androidx.compose.foundation.background
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -65,7 +71,9 @@ import dev.margbug.mydouyin.tv.core.Aspect
 import dev.margbug.mydouyin.tv.core.ChannelKind
 import dev.margbug.mydouyin.tv.core.ChannelTab
 import dev.margbug.mydouyin.tv.core.FeedPage
+import dev.margbug.mydouyin.tv.core.FilterGroup
 import dev.margbug.mydouyin.tv.core.MediaCard
+import dev.margbug.mydouyin.tv.core.LocalMediaEntry
 import dev.margbug.mydouyin.tv.core.Mode
 import dev.margbug.mydouyin.tv.core.Shelf
 import dev.margbug.mydouyin.tv.core.WebLoginSite
@@ -87,6 +95,17 @@ import dev.margbug.mydouyin.tv.ui.StatusMessage
 import dev.margbug.mydouyin.tv.ui.TouchLayout
 import dev.margbug.mydouyin.tv.ui.DOUYIN_RECOMMEND_CHANNELS
 import dev.margbug.mydouyin.tv.ui.canShowDouyinDislike
+import dev.margbug.mydouyin.tv.ui.collectKey
+import dev.margbug.mydouyin.tv.ui.designsystem.PhoneSearchBar
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import dev.margbug.mydouyin.tv.ui.cardSupportsCreatorMenu
 import dev.margbug.mydouyin.tv.ui.cardSupportsDetailMenu
 import dev.margbug.mydouyin.tv.ui.designsystem.MyDouyinColors
@@ -143,6 +162,7 @@ internal fun phoneBrowseSections(
     page: FeedPage,
     firstPageCount: Int,
     hongguoList: Boolean,
+    embyList: Boolean = false,
 ): List<PhoneBrowseSection> {
     val result = mutableListOf<PhoneBrowseSection>()
     // 抖音 我的 → 关注的人 (#1658) and 红果 追剧 → 出品方 list those followed; elsewhere an account is no work.
@@ -240,6 +260,24 @@ internal fun phoneBrowseSections(
         Mode.XIMALAYA -> {
             hero(4); resume(); shelves()
             grid(tab.title, PhoneCardStyle.AUDIO_ROW)
+        }
+        Mode.EMBY -> {
+            if (!primary) {
+                // M2: a library channel opens as its own Rex poster wall.
+                shelves()
+                grid("影视库 · ${tab.title}", if (embyList) PhoneCardStyle.HONGGUO_ROW else PhoneCardStyle.DRAMA_POSTER)
+            } else {
+                // M1: full-bleed hero, resume strip, shelves, then a landscape
+                // "正在热映" rail. Avoid repeating a single synthetic shelf.
+                hero(4); resume()
+                val syntheticSingleShelf = page.items.isNotEmpty() &&
+                    page.shelves.size == 1 &&
+                    page.shelves[0].items.map { it.id } == page.items.map { it.id }
+                if (!syntheticSingleShelf) shelves()
+                if (items.isNotEmpty()) result += PhoneBrowseSection.Grid(
+                    "正在热映", PhoneCardStyle.LANDSCAPE, items
+                )
+            }
         }
         else -> {
             hero(4); resume()
@@ -368,6 +406,11 @@ private fun EditorialFeed(vm: AppViewModel, tab: ChannelTab) {
     LaunchedEffect(key, state == null) { if (state == null) vm.reloadFeed() }
     var firstPageCount by remember(key) { mutableIntStateOf(0) }
     var filtersExpanded by rememberSaveable(key) { mutableStateOf(false) }
+    var embyList by rememberSaveable(key) { mutableStateOf(false) }
+    var embyMine by rememberSaveable(key) { mutableStateOf(false) }
+    var embyWatching by rememberSaveable(key) { mutableStateOf(false) }
+    var embyResources by rememberSaveable(key) { mutableStateOf(false) }
+    var embyLocal by rememberSaveable(key) { mutableStateOf(false) }
     var menu by remember { mutableStateOf<CardMenuTarget?>(null) }
     val listState = rememberLazyListState()
     var handledRefreshGeneration by remember(key) { mutableIntStateOf(vm.browseRefreshGeneration) }
@@ -399,8 +442,8 @@ private fun EditorialFeed(vm: AppViewModel, tab: ChannelTab) {
     if (firstPageCount == 0) firstPageCount = page.items.size
     val mode = vm.mode
     val channels = vm.channelsInCoreOrder
-    val sections = remember(page, firstPageCount, vm.hongguoList, mode, tab, channels) {
-        phoneBrowseSections(mode, tab, channels, page, firstPageCount, vm.hongguoList)
+    val sections = remember(page, firstPageCount, vm.hongguoList, mode, tab, channels, embyList) {
+        phoneBrowseSections(mode, tab, channels, page, firstPageCount, vm.hongguoList, embyList)
     }
     val gridItems = sections.filterIsInstance<PhoneBrowseSection.Grid>().flatMap { it.items }
     val playlist = page.items
@@ -410,6 +453,22 @@ private fun EditorialFeed(vm: AppViewModel, tab: ChannelTab) {
     }
     val open: (MediaCard) -> Unit = { vm.openCard(it, playlist, key) }
     val longPress: (MediaCard) -> Unit = { menu = CardMenuTarget(it, playlist, key) }
+    if (mode == Mode.EMBY && embyMine) {
+        PhoneEmbyMinePage(vm) { embyMine = false }
+        return
+    }
+    if (mode == Mode.EMBY && embyWatching) {
+        PhoneEmbyWatchingPage(vm) { embyWatching = false }
+        return
+    }
+    if (mode == Mode.EMBY && embyResources) {
+        PhoneEmbyResourcesPage(vm) { embyResources = false }
+        return
+    }
+    if (mode == Mode.EMBY && embyLocal) {
+        PhoneEmbyLocalPage(vm) { embyLocal = false }
+        return
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val contentWidth = maxWidth - 32.dp
         LazyColumn(
@@ -430,6 +489,19 @@ private fun EditorialFeed(vm: AppViewModel, tab: ChannelTab) {
             }
             // Filters sit under the banner, or on top when the channel has none.
             val heroFirst = sections.firstOrNull() is PhoneBrowseSection.Hero
+            if (mode == Mode.EMBY) item(key = "emby-toolbar") {
+                PhoneEmbyToolbar(
+                    vm = vm,
+                    filters = page.filters,
+                    selected = state.filter,
+                    listView = embyList,
+                    onToggleView = { embyList = !embyList },
+                    onMine = { embyMine = true },
+                    onWatching = { embyWatching = true },
+                    onResources = { embyResources = true },
+                    onLocal = { embyLocal = true },
+                )
+            }
             val filters: () -> Unit = {
                 if (page.filters.isNotEmpty()) item(key = "filters") {
                     FilterChipBar(
@@ -503,6 +575,418 @@ internal fun LoadMoreNearEnd(listState: LazyListState, key: String, cursor: Stri
             val last = layout.visibleItemsInfo.lastOrNull()?.index ?: -1
             layout.totalItemsCount > 0 && last >= layout.totalItemsCount - 4
         }.collect { if (it) current() }
+    }
+}
+
+@Composable
+private fun PhoneEmbyToolbar(
+    vm: AppViewModel,
+    filters: List<FilterGroup>,
+    selected: Map<String, String>,
+    listView: Boolean,
+    onToggleView: () -> Unit,
+    onMine: () -> Unit,
+    onWatching: () -> Unit,
+    onResources: () -> Unit,
+    onLocal: () -> Unit,
+) {
+    val sort = filters.firstOrNull { it.key == "sort" }
+    val current = selected["sort"] ?: sort?.options?.firstOrNull()?.value.orEmpty()
+    val sortLabel = sort?.options?.firstOrNull { it.value == current }?.label ?: "排序"
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PhoneChip(
+            label = "搜索影视库",
+            selected = false,
+            onClick = { vm.openModeSearch() },
+            modifier = Modifier.weight(1f),
+        )
+        PhoneChip(
+            label = if (sort == null) "排序" else "排序 · $sortLabel",
+            selected = false,
+            onClick = {
+                if (sort != null && sort.options.size > 1) {
+                    val index = sort.options.indexOfFirst { it.value == current }.coerceAtLeast(0)
+                    val next = sort.options[(index + 1) % sort.options.size]
+                    vm.setFilter("sort", next.value)
+                }
+            },
+            modifier = Modifier.weight(1f),
+        )
+        PhoneChip(
+            label = if (listView) "列表" else "海报",
+            selected = true,
+            onClick = onToggleView,
+            modifier = Modifier.weight(1f),
+        )
+        PhoneChip(
+            label = "我的",
+            selected = false,
+            onClick = onMine,
+            modifier = Modifier.weight(1f),
+        )
+        PhoneChip(
+            label = "在看",
+            selected = false,
+            onClick = onWatching,
+            modifier = Modifier.weight(1f),
+        )
+        PhoneChip(
+            label = "资源",
+            selected = false,
+            onClick = onResources,
+            modifier = Modifier.weight(1f),
+        )
+        PhoneChip(
+            label = "本地",
+            selected = false,
+            onClick = onLocal,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun PhoneEmbyWatchingPage(vm: AppViewModel, onBack: () -> Unit) {
+    val tabs = listOf("在看", "待看", "收藏", "订阅", "下载", "日历")
+    var selected by remember { mutableStateOf(0) }
+    LaunchedEffect(Unit) { vm.refreshWatchlist() }
+    LaunchedEffect(selected) { if (selected == 4) vm.downloads.refresh() }
+    LaunchedEffect(selected) { if (selected == 3 || selected == 5) vm.refreshSubscriptions() }
+    val history = vm.filteredHistory.valueOrNull.orEmpty().filter { it.source == Mode.EMBY }
+    val collected = (history + vm.feeds.values.flatMap { it.load.valueOrNull?.items.orEmpty() })
+        .distinctBy { it.id }.filter { vm.collectedCards[collectKey(it)] == true }
+    Column(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            PhoneText("在看", Modifier.weight(1f), style = PhoneTypography.sectionTitle)
+            PhoneChip("返回", selected = false, onClick = onBack)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            tabs.forEachIndexed { index, label ->
+                PhoneChip(
+                    label = label,
+                    selected = selected == index,
+                    onClick = { selected = index },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        if (selected == 5) {
+            val cal = vm.subscriptionCalendar
+            if (cal.isEmpty()) {
+                PhoneText("暂无排期", style = PhoneTypography.meta, color = MyDouyinColors.current.textSecondary)
+            } else {
+                for (item in cal) {
+                    fun field(key: String): String = item[key]?.toString()?.trim('"').orEmpty()
+                    val title = field("title").ifBlank { field("id") }
+                    val date = field("nextAirDate")
+                    val season = field("nextSeason")
+                    val episode = field("nextEpisode")
+                    val status = field("error").ifBlank { field("status").ifBlank { "暂无排期" } }
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MyDouyinColors.current.surface).padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        PhoneText(title, style = PhoneTypography.body)
+                        PhoneText(
+                            listOf(date, if (season.isNotBlank() || episode.isNotBlank()) "S${season.ifBlank { "?" }}E${episode.ifBlank { "?" }}" else "", status)
+                                .filter { it.isNotBlank() }.joinToString(" · "),
+                            style = PhoneTypography.meta,
+                            color = MyDouyinColors.current.textSecondary,
+                        )
+                    }
+                }
+            }
+        } else if (selected == 4) {
+            val items = vm.downloads.items.filter { it.source == Mode.EMBY }
+            if (items.isEmpty()) {
+                PhoneText("暂无下载内容", style = PhoneTypography.meta, color = MyDouyinColors.current.textSecondary)
+            } else {
+                for (item in items) {
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MyDouyinColors.current.surface).padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        PhoneText(item.title.ifBlank { item.id }, style = PhoneTypography.body)
+                        PhoneText(item.subtitle.ifBlank { item.status }.ifBlank { "已完成" }, style = PhoneTypography.meta, color = MyDouyinColors.current.textSecondary)
+                    }
+                }
+            }
+        } else {
+        val visible = when (selected) {
+            0 -> history
+            1 -> vm.watchlist.filter { it.source == Mode.EMBY }
+            2 -> collected
+            3 -> vm.subscriptions.filter { it.source == Mode.EMBY }
+            else -> emptyList()
+        }
+        if (visible.isNotEmpty()) {
+            for (card in visible.take(12)) {
+                Column(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MyDouyinColors.current.surface)
+                        .clickable { vm.openHistoryCard(card) }.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    PhoneText(card.title, style = PhoneTypography.body)
+                    val meta = buildString {
+                        if (card.episode > 0) append("第 ${card.episode} 集 · ")
+                        if (card.totalEpisodes > 0) append("共 ${card.totalEpisodes} 集")
+                        if (card.progressSec > 0) append(" · 看到 ${card.progressSec / 60} 分钟")
+                    }.ifBlank { "继续观看" }
+                    PhoneText(meta, style = PhoneTypography.meta, color = MyDouyinColors.current.textSecondary)
+                }
+            }
+        } else {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MyDouyinColors.current.surface).padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                PhoneText(tabs[selected], style = PhoneTypography.sectionTitle)
+                PhoneText(
+                    if (selected == 0) "还没有在看的内容" else "暂无内容",
+                    style = PhoneTypography.meta,
+                    color = MyDouyinColors.current.textSecondary,
+                )
+            }
+        }
+        }
+    }
+}
+
+@Composable
+private fun PhoneEmbyLocalPage(vm: AppViewModel, onBack: () -> Unit) {
+    val tabs = listOf("下载", "离线缓存", "导入")
+    var selected by remember { mutableStateOf(0) }
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            vm.registerLocalFolder(uri.toString())
+            scope.launch {
+                val files = withContext(Dispatchers.IO) {
+                    runCatching { scanDocumentTree(context.contentResolver, uri) }.getOrDefault(emptyList())
+                }
+                if (files.isNotEmpty()) vm.registerScannedFiles(files)
+            }
+        }
+    }
+    LaunchedEffect(Unit) {
+        vm.downloads.refresh()
+        vm.refreshLocalItems()
+    }
+    Column(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            PhoneText("本地", Modifier.weight(1f), style = PhoneTypography.sectionTitle)
+            PhoneChip("刷新", selected = false, onClick = vm.downloads::refresh)
+            PhoneChip("返回", selected = false, onClick = onBack)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            tabs.forEachIndexed { index, label ->
+                PhoneChip(label, selected = selected == index, onClick = { selected = index }, modifier = Modifier.weight(1f))
+            }
+        }
+        if (selected == 0) {
+            val items = vm.downloads.items.filter { it.source == Mode.EMBY }
+            if (items.isEmpty()) {
+                PhoneText("暂无下载内容", style = PhoneTypography.meta, color = MyDouyinColors.current.textSecondary)
+            } else {
+                for (item in items) {
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MyDouyinColors.current.surface).padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        PhoneText(item.title.ifBlank { item.id }, style = PhoneTypography.body)
+                        PhoneText(item.subtitle.ifBlank { item.status }.ifBlank { "已完成" }, style = PhoneTypography.meta, color = MyDouyinColors.current.textSecondary)
+                    }
+                }
+            }
+        } else if (selected == 1) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PhoneText("只清理应用自身的 Emby 封面缓存，不删除下载文件或用户媒体。", style = PhoneTypography.meta, color = MyDouyinColors.current.textSecondary)
+                PhoneChip("清理封面缓存", selected = false, onClick = vm::clearEmbyCache)
+                if (vm.cacheClearMessage.isNotBlank()) {
+                    PhoneText(vm.cacheClearMessage, style = PhoneTypography.meta, color = MyDouyinColors.current.textSecondary)
+                }
+            }
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PhoneChip("选择本地文件夹", selected = false, onClick = { folderPicker.launch(null) })
+                if (vm.localItems.isEmpty()) {
+                    PhoneText("选择本地文件或拖入文件", style = PhoneTypography.meta, color = MyDouyinColors.current.textSecondary)
+                } else {
+                    PhoneText("已登记 ${vm.localItems.size} 个本地条目", style = PhoneTypography.body)
+                    for (item in vm.localItems.take(50)) {
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MyDouyinColors.current.surface)
+                                .clickable { if (item.kind == "file") vm.openLocalMedia(item) }.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            val label = item.displayName.ifBlank { item.title.ifBlank { item.id } }
+                            PhoneText(label, style = PhoneTypography.body)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                PhoneText(item.kind, Modifier.weight(1f), style = PhoneTypography.meta, color = MyDouyinColors.current.textSecondary)
+                                PhoneChip("移除", selected = false, onClick = { vm.removeLocalItem(item.id) })
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhoneEmbyResourcesPage(vm: AppViewModel, onBack: () -> Unit) {
+    LaunchedEffect(Unit) { if (vm.rexResources == null) vm.refreshRexResources() }
+    var selectedModule by remember { mutableStateOf<JsonObject?>(null) }
+    var paramsText by rememberSaveable { mutableStateOf("{}") }
+    var parseError by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
+    var provider by rememberSaveable { mutableStateOf("") }
+    Column(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            PhoneText("资源库", Modifier.weight(1f), style = PhoneTypography.sectionTitle)
+            PhoneChip("刷新", selected = false, onClick = vm::refreshRexResources)
+            PhoneChip("返回", selected = false, onClick = onBack)
+        }
+        if (vm.rexResourcesError.isNotBlank()) {
+            PhoneText(vm.rexResourcesError, style = PhoneTypography.meta, color = MyDouyinColors.current.textSecondary)
+        }
+        val module = selectedModule
+        if (module == null) {
+            PhoneSearchBar(value = query, onValueChange = { query = it }, placeholder = "搜索模块、provider 或函数")
+            val providers = vm.rexResources?.get("providers")?.jsonArray
+            if (providers != null) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PhoneChip("全部", selected = provider.isBlank(), onClick = { provider = "" })
+                    for (p in providers) {
+                        val obj = p.jsonObject
+                        val id = obj["id"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                        val name = obj["name"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                        PhoneChip(name.ifBlank { id }, selected = provider == id, onClick = { provider = id })
+                    }
+                }
+            }
+        }
+        if (module != null) {
+            val title = module["title"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            val file = module["file"]?.jsonPrimitive?.contentOrNull.orEmpty()
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PhoneText(title.ifBlank { file }, Modifier.weight(1f), style = PhoneTypography.sectionTitle)
+                PhoneChip("返回列表", selected = false, onClick = { selectedModule = null })
+            }
+            PhoneText(file, style = PhoneTypography.meta, color = MyDouyinColors.current.textSecondary)
+            PhoneSearchBar(
+                value = paramsText,
+                onValueChange = { paramsText = it },
+                placeholder = "参数 JSON，例如 {\"hub_source\":\"trakt\"}",
+            )
+            if (parseError.isNotBlank()) {
+                PhoneText(parseError, style = PhoneTypography.meta, color = MyDouyinColors.current.textSecondary)
+            }
+            val functions = module["functions"]?.jsonArray
+            if (functions == null || functions.isEmpty()) {
+                PhoneText("暂无函数", style = PhoneTypography.meta, color = MyDouyinColors.current.textSecondary)
+            } else {
+                for (fnElement in functions) {
+                    val fn = fnElement.jsonPrimitive.contentOrNull.orEmpty()
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(MyDouyinColors.current.surface)
+                            .clickable {
+                                val parsed = runCatching { Json.parseToJsonElement(paramsText).jsonObject }.getOrNull()
+                                if (parsed == null) {
+                                    parseError = "参数 JSON 无效"
+                                } else {
+                                    parseError = ""
+                                    vm.runRex(file, fn, parsed)
+                                }
+                            }.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        PhoneText(fn, style = PhoneTypography.body)
+                        PhoneText("调用", style = PhoneTypography.meta, color = MyDouyinColors.current.textSecondary)
+                    }
+                }
+                if (vm.rexRunError.isNotBlank()) {
+                    PhoneText(vm.rexRunError, style = PhoneTypography.meta, color = MyDouyinColors.current.textSecondary)
+                } else if (vm.rexRunResult.isNotBlank()) {
+                    PhoneText(vm.rexRunResult, style = PhoneTypography.meta, color = MyDouyinColors.current.textSecondary)
+                }
+            }
+            return
+        }
+        val modules = vm.rexResources?.get("modules")?.jsonArray
+        if (modules == null) {
+            PhoneText("正在加载资源库…", style = PhoneTypography.meta, color = MyDouyinColors.current.textSecondary)
+        } else {
+            for (element in modules) {
+                val module = element.jsonObject
+                if (provider.isNotBlank() && module["providers"]?.jsonArray?.any { it.jsonPrimitive.contentOrNull == provider } != true) continue
+                if (query.isNotBlank() && !module.toString().lowercase().contains(query.trim().lowercase())) continue
+                val title = module["title"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val file = module["file"]?.jsonPrimitive?.contentOrNull.orEmpty()
+                val functions = module["functions"]?.jsonArray
+                Column(
+                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MyDouyinColors.current.surface)
+                        .clickable { selectedModule = module }.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    PhoneText(title.ifBlank { file }, style = PhoneTypography.body)
+                    PhoneText(file + " · " + (functions?.size ?: 0) + " 个函数", style = PhoneTypography.meta, color = MyDouyinColors.current.textSecondary)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhoneEmbyMinePage(vm: AppViewModel, onBack: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            PhoneText("我的", Modifier.weight(1f), style = PhoneTypography.sectionTitle)
+            PhoneChip("返回", selected = false, onClick = onBack)
+        }
+        PhoneText("MyEmby · HomeNAS", style = PhoneTypography.meta, color = MyDouyinColors.current.textSecondary)
+        Column(
+            Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MyDouyinColors.current.surface).padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            PhoneText("EMBY 连接", style = PhoneTypography.meta, color = MyDouyinColors.current.textSecondary)
+            PhoneText("已连接", style = PhoneTypography.sectionTitle)
+            PhoneText("HomeNAS · Emby 媒体库", style = PhoneTypography.meta, color = MyDouyinColors.current.textSecondary)
+        }
+        PhoneText("设置与状态", style = PhoneTypography.meta, color = MyDouyinColors.current.textSecondary)
+        for (row in listOf(
+            "播放与跳过" to "片头片尾规则、播放偏好",
+            "账号与连接" to "Emby 服务器地址、用户名与连接",
+            "资源与模块" to "网关与 31 个模块资源",
+            "数据与同步" to "观看进度与规则保存在本机",
+            "关于 MyEmby" to "插件版本与信息",
+        )) {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MyDouyinColors.current.surface)
+                    .clickable { vm.openPluginSettings(vm.mode) }.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                PhoneText(row.first, style = PhoneTypography.body)
+                PhoneText(row.second, style = PhoneTypography.meta, color = MyDouyinColors.current.textSecondary)
+            }
+        }
     }
 }
 

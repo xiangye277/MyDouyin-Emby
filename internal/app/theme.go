@@ -160,6 +160,9 @@ func parsePluginAccent(raw string) ui.Color {
 // black when dark), so switching modes never shifts it; each has its own
 // accent only.
 func paletteFor(dark bool, mode appMode) palette {
+	if mode.isPlugin() && mode.pluginID() == "emby" {
+		dark = true
+	}
 	p := onOff(dark, darkPal, lightPal)
 	if mode.isPlugin() {
 		if m, ok := knownPluginManifest(mode.pluginID()); ok {
@@ -210,6 +213,9 @@ func glassLook() glass.Glass {
 
 func (a *app) paletteFor(dark bool, mode appMode) palette {
 	if mode.isPlugin() {
+		if a.resolvePluginID(mode) == "emby" {
+			dark = true
+		}
 		p := onOff(dark, darkPal, lightPal)
 		id := a.resolvePluginID(mode)
 		if m, ok := a.lookupPluginManifest(id); ok {
@@ -305,6 +311,9 @@ func (a *app) effectiveThemeFor(mode appMode) string {
 
 // isDarkFor reports whether mode renders with a dark appearance.
 func (a *app) isDarkFor(mode appMode) bool {
+	if mode.isPlugin() && a.resolvePluginID(mode) == "emby" {
+		return true
+	}
 	switch a.effectiveThemeFor(mode) {
 	case "dark":
 		return true

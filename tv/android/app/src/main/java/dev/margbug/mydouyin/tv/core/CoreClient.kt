@@ -420,6 +420,79 @@ class CoreClient(
         else send<Unit>("DELETE", url.addQueryParameter("source", card.source.id).addQueryParameter("id", card.id))
     }
 
+    // --- hub watchlist (待看, independent from favorites/bookmarks) ---
+
+    suspend fun watchlist(): List<MediaCard> = get(v1("hub", "watchlist"))
+
+    suspend fun setWatchlist(card: MediaCard, saved: Boolean) {
+        val url = v1("hub", "watchlist")
+        if (saved) send<Unit>("PUT", url, json(card))
+        else send<Unit>("DELETE", url.addQueryParameter("source", card.source.id).addQueryParameter("id", card.id))
+    }
+
+    suspend fun subscriptions(): List<MediaCard> = get(v1("hub", "subscriptions"))
+
+    suspend fun setSubscription(card: MediaCard, saved: Boolean) {
+        val url = v1("hub", "subscriptions")
+        if (saved) send<Unit>("PUT", url, json(card))
+        else send<Unit>("DELETE", url.addQueryParameter("source", card.source.id).addQueryParameter("id", card.id))
+    }
+
+    suspend fun calendar(): List<JsonObject> = get(v1("hub", "calendar"))
+
+    suspend fun rexResources(): JsonObject = get(v1("hub", "rex", "resources"))
+
+    suspend fun rexRun(module: String, function: String, params: JsonObject = JsonObject(emptyMap())): JsonObject =
+        send(
+            "POST",
+            v1("hub", "rex", "run"),
+            json(JsonObject(mapOf(
+                "module" to JsonPrimitive(module),
+                "function" to JsonPrimitive(function),
+                "params" to params,
+            ))),
+        )
+
+    suspend fun clearCache(source: String = "emby", kind: String = "covers"): CacheClearResult =
+        send(
+            "POST",
+            v1("hub", "cache", "clear"),
+            json(JsonObject(mapOf(
+                "source" to JsonPrimitive(source),
+                "kind" to JsonPrimitive(kind),
+            ))),
+        )
+
+    suspend fun localItems(): List<LocalMediaEntry> = get(v1("hub", "local", "items"))
+
+    suspend fun playLocal(id: String): PlaySession =
+        send(
+            "POST",
+            v1("play", "local"),
+            json(JsonObject(mapOf("id" to JsonPrimitive(id)))),
+        )
+
+    suspend fun addLocalItem(
+        uri: String,
+        kind: String = "folder",
+        title: String = "",
+        displayName: String = "",
+    ): LocalMediaEntry =
+        send(
+            "POST",
+            v1("hub", "local", "items"),
+            json(JsonObject(mapOf(
+                "uri" to JsonPrimitive(uri),
+                "kind" to JsonPrimitive(kind),
+                "title" to JsonPrimitive(title),
+                "displayName" to JsonPrimitive(displayName),
+            ))),
+        )
+
+    suspend fun removeLocalItem(id: String) {
+        send<Unit>("DELETE", v1("hub", "local", "items").addQueryParameter("id", id))
+    }
+
     // --- hub history ---
 
     /** The newest [limit] records, or a device-only snapshot when [remote] is false. */

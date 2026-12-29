@@ -1,6 +1,6 @@
 {
   "id": "emby",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "name": "MyEmby",
   "label": "Emby",
   "aliases": ["emby", "myemby"],
@@ -16,7 +16,9 @@
     "allowedHosts": [
       "api.dandanplay.net",
       "api.themoviedb.org",
-      "image.tmdb.org"
+      "image.tmdb.org",
+      "www.themoviedb.org",
+      "media.themoviedb.org"
     ]
   },
   "capabilities": [

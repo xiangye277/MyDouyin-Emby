@@ -202,8 +202,8 @@ final class AppRouter: AppRouting {
         presenter.present(vc, animated: true)
     }
 
-    func openLongPlayer(card: MediaCard, episodeIndex: Int?, multiLive: Bool, playlist: [MediaCard], from presenter: UIViewController) {
-        let vc = LongPlayerViewController(card: card, episodeIndex: episodeIndex, multiLive: multiLive, playlist: playlist, store: store, router: self)
+    func openLongPlayer(card: MediaCard, episodeIndex: Int?, multiLive: Bool, playlist: [MediaCard], from presenter: UIViewController, localEntry: CoreLocalMediaEntry? = nil) {
+        let vc = LongPlayerViewController(card: card, episodeIndex: episodeIndex, multiLive: multiLive, playlist: playlist, store: store, router: self, localEntry: localEntry)
         activeLongPlayer = vc
         vc.installSlideBackTransition()
         presenter.present(vc, animated: true)

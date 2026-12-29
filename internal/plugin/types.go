@@ -431,25 +431,38 @@ type QuotedPost struct {
 	Translatable       bool             `json:"translatable,omitempty"`
 }
 
+// PlatformLogo is a streaming/network brand shown on a title detail page.
+type PlatformLogo struct {
+	Name    string `json:"name"`
+	LogoURL string `json:"logoUrl,omitempty"`
+}
+
 type CatalogCard struct {
-	ID          string   `json:"id"`
-	WorkID      string   `json:"work_id,omitempty"`
-	Title       string   `json:"title"`
-	ContentKind string   `json:"content_kind,omitempty"`
-	KindLabel   string   `json:"kind_label,omitempty"` // the type to show, where ContentKind alone does not say it
-	Year        int      `json:"year,omitempty"`
-	Area        string   `json:"area,omitempty"`
-	Language    string   `json:"language,omitempty"`
-	Genres      []string `json:"genres,omitempty"`
-	Actors      []string `json:"actors,omitempty"`
-	Directors   []string `json:"directors,omitempty"`
-	PosterURL   string   `json:"poster_url,omitempty"`
-	BackdropURL string   `json:"backdrop_url,omitempty"`
-	Remarks     string   `json:"remarks,omitempty"`
-	Description string   `json:"description,omitempty"`
-	HeatValue   float64  `json:"heat_value,omitempty"`
-	Score       string   `json:"score,omitempty"`
-	Playable    bool     `json:"playable,omitempty"`
+	ID            string         `json:"id"`
+	WorkID        string         `json:"work_id,omitempty"`
+	Title         string         `json:"title"`
+	ContentKind   string         `json:"content_kind,omitempty"`
+	KindLabel     string         `json:"kind_label,omitempty"` // the type to show, where ContentKind alone does not say it
+	Year          int            `json:"year,omitempty"`
+	Area          string         `json:"area,omitempty"`
+	Language      string         `json:"language,omitempty"`
+	Genres        []string       `json:"genres,omitempty"`
+	Actors        []string       `json:"actors,omitempty"`
+	Directors     []string       `json:"directors,omitempty"`
+	PosterURL     string         `json:"poster_url,omitempty"`
+	BackdropURL   string         `json:"backdrop_url,omitempty"`
+	Remarks       string         `json:"remarks,omitempty"`
+	Description   string         `json:"description,omitempty"`
+	TMDBTitle     string         `json:"tmdb_title,omitempty"`
+	TMDBID        string         `json:"tmdb_id,omitempty"`
+	OriginalTitle string         `json:"original_title,omitempty"`
+	EnglishTitle  string         `json:"english_title,omitempty"`
+	TitleLogoURL  string         `json:"title_logo_url,omitempty"`
+	TMDBRating    string         `json:"tmdb_rating,omitempty"`
+	Platforms     []PlatformLogo `json:"platforms,omitempty"`
+	HeatValue     float64        `json:"heat_value,omitempty"`
+	Score         string         `json:"score,omitempty"`
+	Playable      bool           `json:"playable,omitempty"`
 
 	PosterTransform *PosterTransform `json:"poster_transform,omitempty"`
 	// PosterAspect is the poster's width over its height, for a waterfall
@@ -735,6 +748,7 @@ type CollectionBoarder interface {
 
 type EpisodeItem struct {
 	ID              string  `json:"id"`
+	ThumbnailURL    string  `json:"thumbnail_url,omitempty"`
 	Number          int     `json:"number"`
 	Track           string  `json:"track,omitempty"`
 	Key             string  `json:"key,omitempty"`

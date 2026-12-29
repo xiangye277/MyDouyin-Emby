@@ -203,6 +203,14 @@ func embyTestManifest() plugin.Manifest {
 	}
 }
 
+func startEmbyTestCore(t *testing.T, cfg Config) *Core {
+	t.Helper()
+	// Start isolates HOME and XDG, but on Windows os.UserConfigDir reads
+	// APPDATA. Never share the plugin registry or watch history between runs.
+	t.Setenv("APPDATA", t.TempDir())
+	return startCore(t, cfg)
+}
+
 func registerFakeEmby(t *testing.T, c *Core, m plugin.Manifest, fake *fakeEmbyInstance) {
 	t.Helper()
 	t.Cleanup(func() { hub.UnregisterSource(hub.Source(m.ID)) })
@@ -245,7 +253,7 @@ func remoteJSON(t *testing.T, c *Core, method, path string, body any, withKey bo
 }
 
 func TestEmbyPluginSettingsEndpointsAndEvents(t *testing.T) {
-	c := startCore(t, Config{EnableRemoteWeb: true})
+	c := startEmbyTestCore(t, Config{EnableRemoteWeb: true})
 	fake := &fakeEmbyInstance{
 		schema: plugin.SettingsSchema{
 			Title:      "Emby 设置",
@@ -361,7 +369,7 @@ func TestEmbyPluginSettingsEndpointsAndEvents(t *testing.T) {
 }
 
 func TestPluginSettingsErrorScrubsSecretsFromResponseAndDiagnostics(t *testing.T) {
-	c := startCore(t, Config{})
+	c := startEmbyTestCore(t, Config{})
 	manifestJSON := []byte(`{
 		"id": "secret_scrub_test",
 		"name": "SecretScrub",
@@ -413,7 +421,7 @@ func TestPluginSettingsErrorScrubsSecretsFromResponseAndDiagnostics(t *testing.T
 }
 
 func TestRemoteWebPluginSettingsAndAction(t *testing.T) {
-	c := startCore(t, Config{EnableRemoteWeb: true})
+	c := startEmbyTestCore(t, Config{EnableRemoteWeb: true})
 	fake := &fakeEmbyInstance{
 		schema: plugin.SettingsSchema{
 			Title:  "Emby 远程配置",
@@ -493,7 +501,7 @@ func TestImageConfiguredOriginZeroSSRF(t *testing.T) {
 		_ = imageProxy.Set("")
 		closeIdleImageConnections()
 	})
-	c := startCore(t, Config{})
+	c := startEmbyTestCore(t, Config{})
 
 	unconfiguredLAN, unconfiguredHits := countingCDN(t, nil)
 	var embyHits atomic.Int32
@@ -618,7 +626,7 @@ func TestEmbySubtitlesAudioTracksResumeAndPlayProgressLifecycle(t *testing.T) {
 	}))
 	t.Cleanup(mediaSrv.Close)
 
-	c := startCore(t, Config{})
+	c := startEmbyTestCore(t, Config{})
 	progCh := make(chan plugin.PlayProgressEvent, 16)
 	fake := &fakeEmbyInstance{
 		cdnBase:    mediaSrv.URL,
@@ -880,7 +888,7 @@ func TestEmbyEpisodeCardStartsAtItsEpisode(t *testing.T) {
 		http.ServeContent(w, r, "video.mp4", time.Time{}, strings.NewReader("FAKE-MP4-BYTES"))
 	}))
 	t.Cleanup(mediaSrv.Close)
-	c := startCore(t, Config{})
+	c := startEmbyTestCore(t, Config{})
 	fake := &fakeEmbyInstance{
 		detailCard: plugin.CatalogCard{ID: "s2e2", Title: "三体", ContentKind: plugin.ContentKindEpisode},
 		episodes: []plugin.EpisodeItem{
@@ -913,7 +921,7 @@ func TestEmbyEpisodeCardStartsAtItsEpisode(t *testing.T) {
 // Phones take an episode's wording from the core: in full, for a button and
 // for a tile under its season, and on the history card (#1351).
 func TestEmbyEpisodeWordingForPhones(t *testing.T) {
-	c := startCore(t, Config{})
+	c := startEmbyTestCore(t, Config{})
 	registerFakeEmby(t, c, embyTestManifest(), &fakeEmbyInstance{
 		detailCard: plugin.CatalogCard{ID: "s", Title: "漫长的季节", ContentKind: "series", KindLabel: "电视剧", Year: 2023, Genres: []string{"悬疑"}},
 		episodes: []plugin.EpisodeItem{

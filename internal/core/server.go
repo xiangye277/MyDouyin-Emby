@@ -115,6 +115,21 @@ func (c *Core) routes() http.Handler {
 	mode("GET /api/v1/hub/bookmarks", c.bookmarks)
 	mode("PUT /api/v1/hub/bookmarks", c.bookmarks)
 	mode("DELETE /api/v1/hub/bookmarks", c.bookmarks)
+	mode("GET /api/v1/hub/watchlist", c.watchlistHTTP)
+	mode("PUT /api/v1/hub/watchlist", c.watchlistHTTP)
+	mode("DELETE /api/v1/hub/watchlist", c.watchlistHTTP)
+	mode("GET /api/v1/hub/subscriptions", c.subscriptionsHTTP)
+	mode("PUT /api/v1/hub/subscriptions", c.subscriptionsHTTP)
+	mode("DELETE /api/v1/hub/subscriptions", c.subscriptionsHTTP)
+	mode("GET /api/v1/hub/calendar", c.subscriptionsCalendarHTTP)
+	mode("GET /api/v1/hub/rex/resources", c.rexResourcesHTTP)
+	mode("POST /api/v1/hub/rex/run", c.rexRunHTTP)
+	mode("POST /api/v1/hub/cache/clear", c.clearHubCacheHTTP)
+	mode("GET /api/v1/hub/local/items", c.localMediaHTTP)
+	mode("POST /api/v1/hub/local/items", c.localMediaHTTP)
+	mode("DELETE /api/v1/hub/local/items", c.localMediaHTTP)
+	mode("POST /api/v1/hub/local/scan", c.scanLocalHTTP)
+	mode("POST /api/v1/play/local", c.localPlayHTTP)
 	mode("GET /api/v1/hub/history", c.history)
 	mode("DELETE /api/v1/hub/history", c.deleteHistory)
 	mode("GET /api/v1/tvbox/sources", c.tvSources)
@@ -1132,6 +1147,7 @@ func truncate(s string, n int) string {
 // historyLimit is how many records GET /hub/history returns without a limit,
 // as the phone's 观看记录 lists them (#1116).
 const historyLimit = 500
+
 var historyProviderTimeout = 5 * time.Second
 
 // historyResponse is GET /hub/history: the newest records, of ?mode= alone
@@ -1274,7 +1290,7 @@ func (c *Core) itemCard(it hub.Item) MediaCard {
 		DurationSec: int(it.Duration.Seconds()), ProgressSec: int(it.Progress.Seconds()),
 		Episode: it.Episode, TotalEpisodes: it.TotalEpisodes, Ref: it.Ref, IsLive: it.Live,
 		IsVertical: meta.IsVertical || meta.Player.Flow == plugin.PlayerFlowVertical,
-		Subtitle: meta.Label, Extra: map[string]any{},
+		Subtitle:   meta.Label, Extra: map[string]any{},
 	}
 	if meta.IsVertical {
 		card.Aspect = Aspect9x16

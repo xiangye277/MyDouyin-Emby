@@ -21,6 +21,7 @@ import {
   EmbyPlaybackInfoResponse,
   EmbyPrefs,
   embyPostNoContent,
+  embyImageUrl,
   embyRequest,
   fetchUserViews,
   formatEpisodeCode,
@@ -105,6 +106,13 @@ interface CatalogCard {
   remarks?: string;
   description?: string;
   score?: string;
+  tmdb_title?: string;
+  tmdb_id?: string;
+  original_title?: string;
+  english_title?: string;
+  title_logo_url?: string;
+  platforms?: Array<{ name: string; logoUrl?: string }>;
+  tmdb_rating?: string;
   playable?: boolean;
   cover_aspect?: string;
   progress_percent?: number;
@@ -148,6 +156,7 @@ interface EpisodeItem {
   key?: string;
   title: string;
   token: string;
+  thumbnail_url?: string;
   playback_count?: number;
   duration_sec?: number;
   position_sec?: number;
@@ -436,6 +445,7 @@ function mapEmbyItemToCard(conn: ActiveConnection, item: EmbyItem, opts?: { land
     remarks: remarkParts.join(" · "),
     description: (item.Overview || "").trim(),
     score: item.CommunityRating && item.CommunityRating > 0 ? item.CommunityRating.toFixed(1) : "",
+    tmdb_id: (item.ProviderIds?.Tmdb || item.ProviderIds?.tmdb || "").trim(),
     playable: item.Type !== "BoxSet",
     cover_aspect: opts?.landscape ? "16:9" : "2:3",
     progress_percent: pct,
@@ -1073,11 +1083,25 @@ export async function channels(): Promise<ChannelSpec[]> {
   return out;
 }
 
-// A row that fails is left out of the home page, but a blocked client name fails
-// them all: the page says why instead of coming up empty.
-function emptyUnlessBlocked(e: unknown): EmbyItemsResponse {
-  if (e instanceof ClientBlockedError) throw e;
-  return { Items: [] };
+// Enrich the same works the desktop's embyRexHeroCards will actually display.
+function selectHeroCards(sections: FeedSection[]): CatalogCard[] {
+  const heroCards: CatalogCard[] = [];
+  const seen = new Set<string>();
+  for (const backdropOnly of [true, false]) {
+    for (const section of sections) {
+      if (section.type === "resume" || section.type === "nextup" || section.type === "chips") continue;
+      for (const card of section.cards) {
+        if (card.content_kind === "episode" || card.content_kind === "list") continue;
+        if (!card.backdrop_url?.trim() && (backdropOnly || !card.poster_url?.trim())) continue;
+        const id = card.id?.trim();
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        heroCards.push(card);
+        if (heroCards.length === 7) return heroCards;
+      }
+    }
+  }
+  return heroCards;
 }
 
 export async function homeFeed(_cursor: string) {
@@ -1088,6 +1112,12 @@ export async function homeFeed(_cursor: string) {
 
   const sections: FeedSection[] = [];
   const enabledLibs = getLibraries().filter((l) => l.enabled);
+  let failedRows = 0;
+  const emptyUnlessBlocked = (e: unknown): EmbyItemsResponse => {
+    if (e instanceof ClientBlockedError) throw e;
+    failedRows++;
+    return { Items: [] };
+  };
 
   const [resumeRes, nextUpRes] = await Promise.all([
     embyRequest<EmbyItemsResponse>(conn, `/Users/${encodeURIComponent(conn.userId)}/Items/Resume`, {
@@ -1139,12 +1169,15 @@ export async function homeFeed(_cursor: string) {
         );
         const list = Array.isArray(items) ? items : Array.isArray(items?.Items) ? items.Items : [];
         return { lib, list };
-      } catch {
+      } catch (e) {
+        emptyUnlessBlocked(e);
         return { lib, list: [] as EmbyItem[] };
       }
     }),
   );
 
+  // An outage is not an empty library. Let the desktop keep its last snapshot.
+  if (failedRows === enabledLibs.length + 2) throw new Error("推荐服务暂时不可用，请检查服务器连接");
   await fillSeriesGenres(conn, latestResults.flatMap((r) => r.list));
   for (const { lib, list } of latestResults) {
     if (list.length === 0) continue;
@@ -1157,6 +1190,33 @@ export async function homeFeed(_cursor: string) {
       cards: list.map((it) => mapEmbyItemToCard(conn, it, { landscape: false })),
     });
   }
+
+  const prefs = getPrefs();
+  const heroCards = selectHeroCards(sections);
+  await Promise.all(
+    heroCards.map(async (card) => {
+      try {
+        const full = await embyRequest<EmbyItem>(
+          conn,
+          `/Users/${encodeURIComponent(conn.userId)}/Items/${encodeURIComponent(card.id)}`,
+          { query: { Fields: DEFAULT_ITEM_FIELDS } },
+        );
+        if (!full) return;
+        const tmdb = await enrichItemWithTmdb(full, prefs);
+        if (!tmdb) return;
+        if (tmdb.tmdbId) card.tmdb_id = tmdb.tmdbId;
+        if (tmdb.localizedTitle) card.tmdb_title = tmdb.localizedTitle;
+        if (tmdb.originalTitle) card.original_title = tmdb.originalTitle;
+        if (tmdb.englishTitle) card.english_title = tmdb.englishTitle;
+        if (tmdb.titleLogoUrl) card.title_logo_url = tmdb.titleLogoUrl;
+        if (tmdb.platforms && tmdb.platforms.length > 0) card.platforms = tmdb.platforms;
+        if (tmdb.communityRating) card.tmdb_rating = tmdb.communityRating.toFixed(1);
+        if (!card.description && tmdb.overview) card.description = tmdb.overview;
+      } catch {
+        // A single failed TMDB lookup must not break the home feed.
+      }
+    }),
+  );
 
   return { sections, has_more: false };
 }
@@ -1388,6 +1448,13 @@ export async function detail(itemId: string) {
 
   const card = mapEmbyItemToCard(conn, item, { landscape: false });
   if (tmdb) {
+    if (tmdb.tmdbId && !card.tmdb_id) card.tmdb_id = tmdb.tmdbId;
+    if (tmdb.localizedTitle) card.tmdb_title = tmdb.localizedTitle;
+    if (tmdb.originalTitle) card.original_title = tmdb.originalTitle;
+    if (tmdb.englishTitle) card.english_title = tmdb.englishTitle;
+  if (tmdb.titleLogoUrl) card.title_logo_url = tmdb.titleLogoUrl;
+  if (tmdb.platforms && tmdb.platforms.length > 0) card.platforms = tmdb.platforms;
+    if (tmdb.communityRating) card.tmdb_rating = tmdb.communityRating.toFixed(1);
     if (!card.backdrop_url && tmdb.backdropUrl) {
       card.backdrop_url = tmdb.backdropUrl;
     }
@@ -1465,6 +1532,12 @@ export async function detail(itemId: string) {
   };
 }
 
+function episodeThumbnail(conn: ActiveConnection, ep: EmbyItem): string {
+  if (ep.ImageTags?.Thumb) return embyImageUrl(conn, ep.Id, "Thumb", ep.ImageTags.Thumb, 480);
+  if (ep.ImageTags?.Primary) return embyImageUrl(conn, ep.Id, "Primary", ep.ImageTags.Primary, 480);
+  return "";
+}
+
 export async function allEpisodes(itemId: string): Promise<EpisodeItem[]> {
   const conn = getActiveConn();
   if (!conn) return [];
@@ -1535,6 +1608,7 @@ export async function allEpisodes(itemId: string): Promise<EpisodeItem[]> {
         key: formatEpisodeCode(sNum, eNum),
         title: episodeLabel(ep),
         token: ep.Id,
+        thumbnail_url: episodeThumbnail(conn, ep),
         playback_count: Array.isArray(ep.MediaSources) && ep.MediaSources.length > 0 ? ep.MediaSources.length : 1,
         duration_sec: durSec,
         position_sec: posSec,
@@ -1582,6 +1656,7 @@ export async function allEpisodes(itemId: string): Promise<EpisodeItem[]> {
       key: item.Type === "Episode" ? formatEpisodeCode(item.ParentIndexNumber, item.IndexNumber) : "movie",
       title: item.Type === "Episode" ? episodeLabel(item) : "正片",
       token: item.Id,
+      thumbnail_url: item.Type === "Episode" ? episodeThumbnail(conn, item) : undefined,
       playback_count: Array.isArray(item.MediaSources) && item.MediaSources.length > 0 ? item.MediaSources.length : 1,
       duration_sec: ticksToSec(durTicks),
       position_sec: ticksToSec(item.UserData?.PlaybackPositionTicks),

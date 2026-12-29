@@ -608,6 +608,20 @@ internal fun PhoneDetailScreen(
                     val heroCircles = buildList {
                         if (baseDet != null) {
                             add(HeroCircle(if (collected) PhoneIcons.StarFilled else PhoneIcons.Star, collectLabel, if (collected) StarGold else Color.White, toggleCollect))
+                            if (source == Mode.EMBY) {
+                                val inWatchlist = vm.inWatchlist(baseCard)
+                                add(HeroCircle(
+                                    PhoneIcons.Timer,
+                                    if (inWatchlist) "移出待看" else "加入待看",
+                                    if (inWatchlist) StarGold else Color.White,
+                                ) { vm.toggleWatchlist(baseCard) })
+                                val subscribed = vm.inSubscriptions(baseCard)
+                                add(HeroCircle(
+                                    PhoneIcons.Check,
+                                    if (subscribed) "取消订阅" else "订阅",
+                                    if (subscribed) StarGold else Color.White,
+                                ) { vm.toggleSubscription(baseCard) })
+                            }
                         }
                         if (canDownload && activeDet != null) add(HeroCircle(PhoneIcons.Download, "离线下载", Color.White, ::download))
                         if (novel != null) add(HeroCircle(PhoneIcons.BookOpen, "阅读原著小说", Color.White) { vm.openReader(novel) })

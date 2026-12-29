@@ -3,8 +3,8 @@ package app
 import (
 	"fmt"
 	"hash/fnv"
-	"strconv"
 	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -222,9 +222,15 @@ func (a *app) pluginView(c *ui.Context) {
 		a.pluginDock(c, p, winH)
 		a.topRight(c)
 		ui.Column(c.Key(prefix + "-shell")).Fill().Children(func() {
-			a.pluginTopBar(c, p)
+			fullHome := p.id == "emby" && p.root == pluginRootHome && len(p.stack) == 0
+			top := p.top()
+			embyPlayer := p.id == "emby" && top != nil && top.kind == pluginPagePlayer && top.player != nil
+			fullDetail := embyPlayer && top.player.detailOnly
+			if !embyPlayer {
+				a.pluginTopBar(c, p)
+			}
 			a.pluginErrorBanner(c, prefix+":open", p.openErr, func() { a.ensurePlugin(p.id) })
-			body := ui.Column(c.Key(prefix + "-main-body")).Grow(1).MinHeight(0).PaddingStart(a.pageLeft())
+			body := ui.Column(c.Key(prefix + "-main-body")).Grow(1).MinHeight(0).PaddingStart(onOff(fullHome || fullDetail, float32(0), a.pageLeft()))
 			if pluginIsTimeline(p) {
 				p.tl.wheel.feed, p.tl.wheel.reader = nil, ui.Rect{}
 				a.pluginTimelineMeasure(c, p)
@@ -239,6 +245,8 @@ func (a *app) pluginView(c *ui.Context) {
 					case pluginPageSearch:
 						if pluginIsFeed(p) {
 							a.pluginFeedSearchView(c, p, top)
+						} else if p.id == "emby" {
+							a.pluginEmbyRexSearchView(c, p, top)
 						} else {
 							a.pluginSearchView(c, p, top)
 						}
@@ -268,6 +276,14 @@ func (a *app) pluginView(c *ui.Context) {
 					a.pluginCalendarView(c, p)
 				case pluginRootAISearch:
 					a.pluginAISearchView(c, p)
+				case pluginRootMine:
+					a.pluginEmbyRexMineView(c, p)
+				case pluginRootWatching:
+					a.pluginEmbyRexWatchingView(c, p)
+				case pluginRootResources:
+					a.pluginEmbyRexResourcesView(c, p)
+				case pluginRootLocal:
+					a.pluginEmbyRexLocalView(c, p)
 				default:
 					a.pluginHomeView(c, p)
 				}
@@ -303,7 +319,12 @@ func (a *app) pluginTopBar(c *ui.Context, p *pluginApp) {
 		return
 	}
 	prefix := "pl-" + p.id
-	ui.Row(c.Key(prefix+"-topbar")).Height(topBarHeight).Padding(0, 8, 0, brandBarLeft()).Gap(4).AlignItems(ui.Center).DragWindow().Children(func() {
+	bar := ui.Row(c.Key(prefix+"-topbar")).Height(topBarHeight).Padding(0, 8, 0, brandBarLeft()).Gap(4).AlignItems(ui.Center).DragWindow()
+	if p.id == "emby" && p.root == pluginRootHome && p.top() == nil {
+		// Keep the image full-bleed but don't sacrifice mode switching or search.
+		bar.Absolute().Top(0).Left(0).Right(0).ZIndex(12).Gradient(ui.RGBA(0, 0, 0, 0.50), ui.Transparent, 180)
+	}
+	bar.Children(func() {
 		a.topLeft(c, prefix+"-top-left", func() {
 			if top := p.top(); top != nil && !pluginIsTimeline(p) {
 				if iconButton(c.Key(prefix+"-back"), iconBack, 18, pal.muted, "返回").Clicked() {
@@ -323,76 +344,121 @@ func (a *app) pluginTopBar(c *ui.Context, p *pluginApp) {
 		if pluginReaderHome(p) {
 			return // the home's centered search field takes its place
 		}
-		left, fieldW := a.searchField(c)
-		focused := c.Focused(p.searchBox)
-		field := ui.Row(c.Key(prefix+"-search-field")).Absolute().Top(10).Left(left).Width(fieldW).Height(36).
-			Radius(10).Padding(0, 4, 0, 14).Gap(6).AlignItems(ui.Center).
-			Background(onOff(focused, pal.searchFocus, pal.searchTint)).
-			Border(1, onOff(focused, pal.focusBorder, pal.searchBorder)).
-			Shadow(0, 6, 18, -8, pal.searchShadow)
-		if pluginIsWaterfall(p) { // the site's long pill, over the notes
-			left, fieldW = a.pluginWaterfallSearchField(c, p)
-			field.Top((topBarHeight-44)/2).Left(left).Width(fieldW).Height(44).Radius(22).Padding(0, 6, 0, 20)
-		} else if pluginIsTimeline(p) {
-			field.Height(36).Radius(18).Padding(0, 6, 0, 14)
+		if p.id == "emby" && p.top() == nil && (p.root == pluginRootMine || p.root == pluginRootWatching || p.root == pluginRootLocal || p.root == pluginRootCatalog || (p.root == pluginRootResources && p.rexResModule != 0)) {
+			return // Catalog and local views provide their own fields.
 		}
-		p.searchFieldEl = field
-		field.Children(func() {
-			searchLbl := "搜索 " + p.displayLabel()
-			if p.id == "dongpian" {
-				searchLbl = "搜索懂片帝"
-			}
-			in := ui.TextInputBase(c.Key(prefix+"-search"), &p.searchQuery).Bind(&p.searchBox).Grow(1).MinWidth(0).
-				Placeholder(tl(p.searchPlaceholder())).FontSize(13.5).Label(tl(searchLbl))
-			if searchEntered(c, in, p.searchQuery) {
-				if p.hasCap(plugin.CapSearch) {
-					a.pluginSearchFor(p, p.searchQuery)
-				} else if p.hasCap(plugin.CapAISearch) {
-					a.pluginRunAISearchFor(p, p.searchQuery)
-				}
-			} else if in.Changed() {
-				a.pluginSuggestFor(p)
-			}
-			if p.searchQuery != "" {
-				if iconButton(c.Key(prefix+"-search-clear"), iconClose, 12, pal.muted, "清空搜索").Clicked() {
-					p.searchQuery = ""
-					p.suggests, p.sugFor = nil, ""
-					p.cancelSuggest()
-				}
-			}
-			if p.hasCap(plugin.CapSearch) {
-				ui.Box(c).Width(1).Height(16).Background(pal.hairline)
-				goBtn := ui.ButtonBase(c.Key(prefix + "-go")).Height(28).PaddingX(10).Gap(4).Radius(7).
-					AlignItems(ui.Center).FocusRing(false).Label(tl("搜索按钮"))
-				if goBtn.Hovered() {
-					goBtn.Background(pal.hover)
-				}
-				goBtn.Children(func() {
-					ui.Icon(c, iconSearch).Size(13.5, 13.5).TextColor(onOff(goBtn.Hovered(), pal.accent, pal.text))
-					if fieldW >= searchIconW+40 {
-						ui.Text(c, tl("搜索")).FontSize(12.5).FontWeight(boldWeight(600)).TextColor(onOff(goBtn.Hovered(), pal.accent, pal.text)).SingleLine()
+		left, fieldW := a.searchField(c)
+		fieldTop := float32(10)
+		if p.id == "emby" && fieldW < 180 {
+			// Compact caption buttons must never leave a zero-width editor.
+			w, _ := a.roomSize(c)
+			bar.Height(topBarHeight+44).Padding(0, 8, 44, brandBarLeft())
+			left, fieldTop = a.pageLeft(), topBarHeight
+			fieldW = max(float32(1), w-left-24)
+		}
+		if p.id == "emby" && p.root == pluginRootResources && p.top() == nil {
+			focused := c.Focused(p.searchBox)
+			field := ui.Row(c.Key(prefix+"-resource-search-field")).Absolute().Top(fieldTop).Left(left).Width(fieldW).Height(36).
+				Radius(18).Padding(0, 4, 0, 14).Gap(6).AlignItems(ui.Center).
+				Background(onOff(focused, pal.searchFocus, pal.searchTint)).
+				Border(1, onOff(focused, pal.focusBorder, pal.searchBorder)).
+				Shadow(0, 6, 18, -8, pal.searchShadow)
+			p.searchFieldEl = field
+			field.Children(func() {
+				ui.TextInputBase(c.Key(prefix+"-resource-search"), &p.rexResQuery).Bind(&p.searchBox).
+					Grow(1).MinWidth(0).Placeholder("搜索模块、provider 或函数").FontSize(13.5).Label("搜索资源库")
+				if p.rexResQuery != "" {
+					if iconButton(c.Key(prefix+"-resource-search-clear"), iconClose, 12, pal.muted, "清空搜索").Clicked() {
+						p.rexResQuery = ""
 					}
-				})
-				if goBtn.Clicked() {
-					a.pluginSearchFor(p, p.searchQuery)
 				}
-			}
+			})
+			return
+		}
+		a.pluginContentSearch(c, p, prefix, left, fieldW, fieldTop)
+	})
+}
 
-			if p.hasCap(plugin.CapAISearch) {
-				aiBtn := ui.ButtonBase(c.Key(prefix + "-ai-go")).Height(28).PaddingX(9).Gap(4).Radius(7).
-					AlignItems(ui.Center).FocusRing(false).Label(tl("AI 智能找片"))
-				aiBtn.Background(onOff(aiBtn.Hovered(), pal.accent.Alpha(0.24), pal.accent.Alpha(0.14)))
-				aiBtn.Children(func() {
-					ui.Icon(c, iconSpark).Size(13, 13).TextColor(pal.accent)
-					if fieldW >= searchIconW {
-						ui.Text(c, tl("AI 智能找片")).FontSize(12).FontWeight(boldWeight(600)).TextColor(pal.accent).SingleLine()
-					}
-				})
-				if aiBtn.Clicked() {
-					a.pluginRunAISearchFor(p, p.searchQuery)
-				}
+func (a *app) pluginContentSearch(c *ui.Context, p *pluginApp, prefix string, left, fieldW, fieldTop float32) {
+	inline := fieldTop < 0
+	focused := c.Focused(p.searchBox)
+	field := ui.Row(c.Key(prefix+"-search-field")).Width(fieldW).Height(36).
+		Radius(10).Padding(0, 4, 0, 14).Gap(6).AlignItems(ui.Center).
+		Background(onOff(focused, pal.searchFocus, pal.searchTint)).
+		Border(1, onOff(focused, pal.focusBorder, pal.searchBorder)).
+		Shadow(0, 6, 18, -8, pal.searchShadow)
+	if !inline {
+		field.Absolute().Top(fieldTop).Left(left)
+	}
+	if p.id == "emby" {
+		field.Radius(18).Background(onOff(focused, embyRexSurface2, ui.RGBA(38, 39, 44, 0.84)))
+	}
+	if pluginIsWaterfall(p) { // the site's long pill, over the notes
+		left, fieldW = a.pluginWaterfallSearchField(c, p)
+		field.Top((topBarHeight-44)/2).Left(left).Width(fieldW).Height(44).Radius(22).Padding(0, 6, 0, 20)
+	} else if pluginIsTimeline(p) {
+		field.Height(36).Radius(18).Padding(0, 6, 0, 14)
+	}
+	p.searchFieldEl = field
+	field.Children(func() {
+		searchLbl := "搜索 " + p.displayLabel()
+		if p.id == "dongpian" {
+			searchLbl = "搜索懂片帝"
+		}
+		hint := p.searchPlaceholder()
+		if inline {
+			hint, searchLbl = "搜索影视库", "搜索影视库"
+		}
+		in := ui.TextInputBase(c.Key(prefix+"-search"), &p.searchQuery).Bind(&p.searchBox).Grow(1).MinWidth(0).
+			Placeholder(tl(hint)).FontSize(13.5).Label(tl(searchLbl))
+		if searchEntered(c, in, p.searchQuery) {
+			if p.hasCap(plugin.CapSearch) {
+				a.pluginSearchFor(p, p.searchQuery)
+			} else if p.hasCap(plugin.CapAISearch) {
+				a.pluginRunAISearchFor(p, p.searchQuery)
 			}
-		})
+		} else if in.Changed() {
+			a.pluginSuggestFor(p)
+		}
+		if p.searchQuery != "" {
+			if iconButton(c.Key(prefix+"-search-clear"), iconClose, 12, pal.muted, "清空搜索").Clicked() {
+				p.searchQuery = ""
+				p.suggests, p.sugFor = nil, ""
+				p.cancelSuggest()
+			}
+		}
+		if p.hasCap(plugin.CapSearch) {
+			ui.Box(c).Width(1).Height(16).Background(pal.hairline)
+			goBtn := ui.ButtonBase(c.Key(prefix + "-go")).Height(28).PaddingX(10).Gap(4).Radius(7).
+				AlignItems(ui.Center).FocusRing(p.id == "emby").Label(tl("搜索按钮"))
+			if goBtn.Hovered() {
+				goBtn.Background(pal.hover)
+			}
+			goBtn.Children(func() {
+				ui.Icon(c, iconSearch).Size(13.5, 13.5).TextColor(onOff(goBtn.Hovered(), pal.accent, pal.text))
+				if !inline && fieldW >= searchIconW+40 {
+					ui.Text(c, tl("搜索")).FontSize(12.5).FontWeight(boldWeight(600)).TextColor(onOff(goBtn.Hovered(), pal.accent, pal.text)).SingleLine()
+				}
+			})
+			if goBtn.Clicked() {
+				a.pluginSearchFor(p, p.searchQuery)
+			}
+		}
+
+		if p.hasCap(plugin.CapAISearch) {
+			aiBtn := ui.ButtonBase(c.Key(prefix + "-ai-go")).Height(28).PaddingX(9).Gap(4).Radius(7).
+				AlignItems(ui.Center).FocusRing(false).Label(tl("AI 智能找片"))
+			aiBtn.Background(onOff(aiBtn.Hovered(), pal.accent.Alpha(0.24), pal.accent.Alpha(0.14)))
+			aiBtn.Children(func() {
+				ui.Icon(c, iconSpark).Size(13, 13).TextColor(pal.accent)
+				if fieldW >= searchIconW {
+					ui.Text(c, tl("AI 智能找片")).FontSize(12).FontWeight(boldWeight(600)).TextColor(pal.accent).SingleLine()
+				}
+			})
+			if aiBtn.Clicked() {
+				a.pluginRunAISearchFor(p, p.searchQuery)
+			}
+		}
 	})
 }
 
@@ -986,7 +1052,7 @@ func (a *app) pluginPosterCardWithAspect(
 			if hasScore || card.Watched {
 				ui.Row(c).Absolute().Top(8).Right(8).Gap(4).AlignItems(ui.Center).Children(func() {
 					if card.Watched {
-						ui.Row(c.Key(key+":watched")).Height(20).PaddingX(6).Radius(5).
+						ui.Row(c.Key(key + ":watched")).Height(20).PaddingX(6).Radius(5).
 							AlignItems(ui.Center).Background(ui.Hex("#10B981").Alpha(0.88)).Children(func() {
 							ui.Text(c, tl("已看")).FontSize(10.5).FontWeight(boldWeight(700)).TextColor(white).SingleLine()
 						})
@@ -1070,6 +1136,11 @@ func (a *app) pluginHomeView(c *ui.Context, p *pluginApp) {
 	a.registerBackToTopScroll(&p.homeScroll)
 	reader := p.hasCap(plugin.CapReader)
 	innerW := cardW*float32(cols) + pluginPosterGap*float32(cols-1)
+	if p.id == "emby" {
+		winW, _ := a.roomSize(c)
+		a.pluginEmbyRexHomeView(c, p, winW)
+		return
+	}
 	hasComicExploreBar := !reader && p.hasCap(plugin.CapComicSources) && pluginComicHasExploreBar(p)
 	showStickyExplore, hideInFlowExplore := false, false
 	if hasComicExploreBar {
@@ -1081,6 +1152,9 @@ func (a *app) pluginHomeView(c *ui.Context, p *pluginApp) {
 			a.pluginReaderHero(c, p, innerW)
 		} else {
 			a.pluginHomeHead(c, p)
+			if p.id == "emby" {
+				a.pluginEmbyRexHomeHero(c, p, innerW)
+			}
 			if hasComicExploreBar {
 				if hideInFlowExplore {
 					ui.Box(c.Key(prefix + "-comic-exp-spacer")).Height(p.homeSticky.headerH)
@@ -1160,7 +1234,11 @@ func (a *app) pluginHomeView(c *ui.Context, p *pluginApp) {
 			default:
 				ui.Column(c.Key(key)).Gap(12).Children(func() {
 					ui.Column(c).Gap(2).Children(func() {
-						rawText(c, pluginFirstNonEmpty(sec.Title, sec.ID)).FontSize(16.5).FontWeight(boldWeight(700)).TextColor(pal.strong)
+						titleSize := float32(16.5)
+						if p.id == "emby" {
+							titleSize = 22
+						}
+						rawText(c, pluginFirstNonEmpty(sec.Title, sec.ID)).FontSize(titleSize).FontWeight(boldWeight(700)).TextColor(pal.strong)
 						if strings.TrimSpace(sec.Subtitle) != "" {
 							rawText(c, sec.Subtitle).FontSize(12).TextColor(pal.muted)
 						}
@@ -1304,6 +1382,10 @@ func (a *app) pluginCatalogView(c *ui.Context, p *pluginApp) {
 		a.pluginComicCatalogView(c, p)
 		return
 	}
+	if p.id == "emby" {
+		a.pluginEmbyRexCatalogView(c, p)
+		return
+	}
 	inset, cols, cardW := a.pluginPosterLayout(c)
 	prefix := "pl-" + p.id
 	dynChs := p.dynamicCatalogChannels()
@@ -1315,29 +1397,42 @@ func (a *app) pluginCatalogView(c *ui.Context, p *pluginApp) {
 		bar := pluginStickyBarContainer(c, barPrefix+"-cat-filters", floating, 14, 16, 10, 12)
 		bar.Children(func() {
 			if len(dynChs) > 0 {
-				ui.Row(c.Key(barPrefix+"-cat-channels")).Gap(6).AlignItems(ui.Center).Wrap().Children(func() {
-					ui.Text(c, tl("媒体库")).FontSize(12.5).FontWeight(boldWeight(600)).TextColor(pal.faint).Margin(0, 4, 0, 0)
-					for _, ch := range dynChs {
-						chItem := ch
-						lbl := pluginFirstNonEmpty(chItem.Title, chItem.ID)
-						selected := hasDynCh && activeCh.ID == chItem.ID
-						if a.pluginRawPill(c, fmt.Sprintf("%s-ch:%s", barPrefix, chItem.ID), lbl, selected) && !selected {
-							p.activeCatalogCh = chItem.ID
-							p.resetCatalogFiltersForChannel(chItem)
-							pluginResetScrollAndSticky(&p.catalog.scroll, &p.catalog.sticky)
-							a.pluginLoadCatalogFor(p, false)
+				if p.id == "emby" {
+					a.pluginEmbyRexCatalogTabs(c, p, barPrefix, dynChs, activeCh, hasDynCh)
+				} else {
+					ui.Row(c.Key(barPrefix + "-cat-channels")).Gap(6).AlignItems(ui.Center).Wrap().Children(func() {
+						ui.Text(c, tl("媒体库")).FontSize(12.5).FontWeight(boldWeight(600)).TextColor(pal.faint).Margin(0, 4, 0, 0)
+						for _, ch := range dynChs {
+							chItem := ch
+							lbl := pluginFirstNonEmpty(chItem.Title, chItem.ID)
+							selected := hasDynCh && activeCh.ID == chItem.ID
+							if a.pluginRawPill(c, fmt.Sprintf("%s-ch:%s", barPrefix, chItem.ID), lbl, selected) && !selected {
+								p.activeCatalogCh = chItem.ID
+								p.resetCatalogFiltersForChannel(chItem)
+								pluginResetScrollAndSticky(&p.catalog.scroll, &p.catalog.sticky)
+								a.pluginLoadCatalogFor(p, false)
+							}
 						}
-					}
-				})
+					})
+				}
 			}
 			for _, fg := range fgs {
+				if p.id == "emby" && fg.Key == "sort" {
+					continue // MyEmby M2 shows sort in its Rex toolbar instead.
+				}
 				group := fg
 				curVal := p.catFilters[group.Key]
 				ui.Row(c.Key(fmt.Sprintf("%s-fg:%s", barPrefix, group.Key))).Gap(6).AlignItems(ui.Center).Wrap().Children(func() {
 					ui.Text(c, tl(pluginFirstNonEmpty(group.Label, group.Key))).FontSize(12.5).FontWeight(boldWeight(600)).TextColor(pal.faint).Margin(0, 4, 0, 0)
 					for _, opt := range group.Options {
 						o := opt
-						if a.pluginPill(c, fmt.Sprintf("%s-fopt:%s:%s", barPrefix, group.Key, o.Value), o.Label, curVal == o.Value) && curVal != o.Value {
+						picked := false
+						if p.id == "emby" {
+							picked = a.pluginEmbyRexFilterPill(c, fmt.Sprintf("%s-fopt:%s:%s", barPrefix, group.Key, o.Value), o.Label, curVal == o.Value)
+						} else {
+							picked = a.pluginPill(c, fmt.Sprintf("%s-fopt:%s:%s", barPrefix, group.Key, o.Value), o.Label, curVal == o.Value)
+						}
+						if picked && curVal != o.Value {
 							p.catFilters[group.Key] = o.Value
 							pluginResetScrollAndSticky(&p.catalog.scroll, &p.catalog.sticky)
 							a.pluginLoadCatalogFor(p, false)
@@ -1357,6 +1452,10 @@ func (a *app) pluginCatalogView(c *ui.Context, p *pluginApp) {
 	}
 	ui.Scroll(c.Key(prefix+"-catalog-scroll")).Grow(1).Padding(8, inset+barGutter, 28, inset).Gap(16).
 		TrackScroll(&p.catalog.scroll).Children(func() {
+		if p.id == "emby" {
+			a.pluginEmbyRexLibraryHead(c, p)
+			a.pluginEmbyRexLibraryToolbar(c, p)
+		}
 		if hasFilterBar {
 			if hideInFlow {
 				ui.Box(c.Key(prefix + "-cat-filters-spacer")).Height(p.catalog.sticky.headerH)
@@ -1395,7 +1494,11 @@ func (a *app) pluginCatalogView(c *ui.Context, p *pluginApp) {
 			return
 		}
 
-		a.pluginCardGridWithAspect(c, p, prefix+"-cat-grid", p.catalog.items, cols, cardW, p.catalogScopeAspects()...)
+		if p.id == "emby" && p.rexListView {
+			a.pluginEmbyRexListView(c, p, p.catalog.items)
+		} else {
+			a.pluginCardGridWithAspect(c, p, prefix+"-cat-grid", p.catalog.items, cols, cardW, p.catalogScopeAspects()...)
+		}
 		a.pluginLoadMoreBtn(c, prefix+":catalog", &p.catalog.auto, len(p.catalog.items), p.catalog.loading, p.catalog.hasMore, p.catalog.err, func() { a.pluginLoadCatalogFor(p, true) })
 	})
 	if showSticky {

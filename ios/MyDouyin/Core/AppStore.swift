@@ -190,6 +190,14 @@ final class AppStore {
     private(set) var collections: [MediaCard] = []
     /// 本地收藏: the works of the sites with no collect of their own (#1586).
     private(set) var bookmarks: [MediaCard] = []
+    private(set) var watchlist: [MediaCard] = []
+    private(set) var subscriptions: [MediaCard] = []
+    private(set) var subscriptionCalendar: [CoreCalendarItem] = []
+    private(set) var rexResources: CoreRexResources?
+    private(set) var rexRunResult: JSONValue?
+    private(set) var rexError: String = ""
+    private(set) var cacheClearMessage: String = ""
+    private(set) var localMediaItems: [CoreLocalMediaEntry] = []
     private(set) var tvboxSources: [TvboxSourceItem] = []
     private(set) var companionStatus: CompanionStatusSnapshot?
     private(set) var recentSearches: [String] = []
@@ -707,6 +715,105 @@ final class AppStore {
         guard let coreRepository, let items = try? await coreRepository.bookmarks() else { return }
         bookmarks = items
         NotificationCenter.default.post(name: .myDouyinLibraryDidChange, object: self)
+    }
+
+    func refreshWatchlist() async {
+        guard let coreRepository, let items = try? await coreRepository.watchlist() else { return }
+        watchlist = items
+    }
+
+    func setWatchlist(_ card: MediaCard, saved: Bool) async throws {
+        try await coreRepository?.setWatchlist(card, saved: saved)
+        await refreshWatchlist()
+    }
+
+    func refreshSubscriptions() async {
+        guard let coreRepository else { return }
+        if let subs = try? await coreRepository.subscriptions() { subscriptions = subs }
+        if let cal = try? await coreRepository.calendar() { subscriptionCalendar = cal }
+    }
+
+    func setSubscription(_ card: MediaCard, saved: Bool) async throws {
+        try await coreRepository?.setSubscription(card, saved: saved)
+        await refreshSubscriptions()
+    }
+
+    func refreshRexResources() async {
+        guard let coreRepository else { return }
+        do {
+            rexResources = try await coreRepository.rexResources()
+            rexError = ""
+        } catch {
+            rexError = error.localizedDescription
+        }
+    }
+
+    func runRex(module: String, function: String, params: [String: JSONValue] = [:]) async {
+        guard let coreRepository else { return }
+        do {
+            rexRunResult = try await coreRepository.rexRun(module: module, function: function, params: params)
+            rexError = ""
+        } catch {
+            rexError = error.localizedDescription
+        }
+    }
+
+    func clearEmbyCache() async {
+        do {
+            let result = try await coreRepository?.clearCache()
+            cacheClearMessage = "已清理 \(result?.removedFiles ?? 0) 个封面缓存"
+        } catch {
+            cacheClearMessage = "缓存清理失败：\(error.localizedDescription)"
+        }
+    }
+
+    func refreshLocalMediaItems() async {
+        guard let coreRepository, let items = try? await coreRepository.localItems() else { return }
+        localMediaItems = items
+    }
+
+    func addLocalMediaFolder(_ url: URL) async {
+        let uri = url.absoluteString
+        if let _ = try? await coreRepository?.addLocalItem(uri: uri, kind: "folder") {
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let allowed: Set<String> = [
+                "mp4", "mkv", "mov", "avi", "webm", "m4v", "ts",
+                "mp3", "flac", "wav", "aac", "m4a", "ogg",
+                "jpg", "jpeg", "png", "webp", "gif",
+                "srt", "ass", "vtt",
+            ]
+            var count = 0
+            if let enumerator = FileManager.default.enumerator(
+                at: url,
+                includingPropertiesForKeys: [.isRegularFileKey],
+                options: [.skipsHiddenFiles]
+            ) {
+                for case let fileURL as URL in enumerator {
+                    if count >= 2000 { break }
+                    guard allowed.contains(fileURL.pathExtension.lowercased()) else { continue }
+                    guard (try? fileURL.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { continue }
+                    let name = fileURL.lastPathComponent
+                    let title = (name as NSString).deletingPathExtension
+                    if let _ = try? await coreRepository?.addLocalItem(
+                        uri: fileURL.absoluteString,
+                        kind: "file",
+                        title: title,
+                        displayName: name
+                    ) {
+                        count += 1
+                    }
+                }
+            }
+            await refreshLocalMediaItems()
+        } else {
+            cacheClearMessage = "导入失败：无法登记本地目录"
+        }
+    }
+
+    func removeLocalMediaItem(id: String) async {
+        try? await coreRepository?.removeLocalItem(id: id)
+        await refreshLocalMediaItems()
     }
 
     func refreshTvboxSources() async {

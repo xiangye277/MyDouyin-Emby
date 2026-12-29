@@ -123,6 +123,13 @@ func newSubtitleEnv(t *testing.T, id string, def string) *subtitleEnv {
 func (e *subtitleEnv) open(t *testing.T) {
 	t.Helper()
 	e.a.pluginOpenCardFor(e.p, plugin.CatalogCard{ID: "work", Title: "片", ContentKind: "movie"})
+	if e.p.id == "emby" {
+		e.wait(t, "detail episodes", func() bool {
+			pl := e.p.player
+			return pl != nil && !pl.detailLoading && len(pl.episodes) > 0
+		})
+		e.a.pluginPlayEpisodeFor(e.p, 0)
+	}
 	e.settled(t)
 }
 
@@ -252,6 +259,11 @@ func TestPluginEmbyLateEmptySubtitleIsDropped(t *testing.T) {
 		t.Cleanup(release)
 		e.hold = hold
 		e.a.pluginOpenCardFor(e.p, plugin.CatalogCard{ID: "work", Title: "片", ContentKind: "movie"})
+		e.wait(t, "detail episodes", func() bool {
+			pl := e.p.player
+			return pl != nil && !pl.detailLoading && len(pl.episodes) == 2
+		})
+		e.a.pluginPlayEpisodeFor(e.p, 0)
 		e.wait(t, "the subtitle on its way", func() bool { return e.p.player != nil && e.p.player.subLoading && len(e.p.player.episodes) == 2 })
 		if next {
 			e.fake.mu.Lock()

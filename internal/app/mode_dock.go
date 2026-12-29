@@ -99,6 +99,11 @@ const pluginDockChannel = "ch:" // before a channel's id, in its entry's
 
 func pluginDockCatalog(p *pluginApp) *dockCatalog {
 	specs := []dockSpec{dockSpecHist, dockSpecLocalFav}
+	// MyEmby has its own viewing history, watchlist and downloads. The
+	// cross-service history and bookmarks remain accessible from 我的.
+	if p.id == "emby" {
+		specs = nil
+	}
 	add := func(id string, icon *ui.SVG, label string, root pluginRootKind) {
 		specs = append(specs, dockSpec{id: id, icon: icon, label: label, isPage: true, root: int(root)})
 	}
@@ -121,13 +126,21 @@ func pluginDockCatalog(p *pluginApp) *dockCatalog {
 			case pluginRootHome:
 				add("home", iconCompass, "推荐", root)
 			case pluginRootCatalog:
-				add("catalog", iconGrid, onOff(p.hasCap(plugin.CapReader) || p.hasCap(plugin.CapComic), "分类", onOff(isRadioPlugin(p), "电台库", "影视库")), root)
+				add("catalog", onOff(p.id == "emby", iconFilm, iconGrid), onOff(p.hasCap(plugin.CapReader) || p.hasCap(plugin.CapComic), "分类", onOff(isRadioPlugin(p), "电台库", "影视库")), root)
 			case pluginRootShortDrama:
 				add("short", iconDrama, "短剧", root)
 			case pluginRootCalendar:
 				add("calendar", iconLater, "追剧周表", root)
 			case pluginRootAISearch:
 				add("ai", iconSpark, "AI 找片", root)
+			case pluginRootMine:
+				add("mine", iconUser, "我的", root)
+			case pluginRootWatching:
+				add("watching", iconLater, "在看", root)
+			case pluginRootResources:
+				add("resources", iconLayers, "资源库", root)
+			case pluginRootLocal:
+				add("local", iconFolder, "本地", root)
 			}
 		}
 	}
@@ -269,6 +282,7 @@ func (a *app) modeDock(c *ui.Context, key string, m appMode, cat *dockCatalog, w
 		}
 	}
 	dock, look := a.dockFrame(c, key, winH, len(items), divs)
+	look.focusRing = m.isPlugin() && m.String() == "emby"
 	dock.Children(func() {
 		for i, it := range items {
 			if i > 0 && items[i-1].isPage != it.isPage {

@@ -32,6 +32,8 @@ struct ModeID: RawRepresentable, Hashable, Sendable, Codable, WireDefaultable, E
     static let ins: ModeID = "ins"
     /// The official 小红书 plugin. Named for its text size (#1450): it is a plugin like any other.
     static let xhs: ModeID = "xhs"
+    /// MyEmby, the preinstalled media-server plugin.
+    static let emby: ModeID = "emby"
 
     /// The sites compiled into the core, in the app's default order.
     static let builtins: [ModeID] = [.douyin, .tiktok, .hongguo, .bili, .youtube, .renren, .tvbox, .live, .fanqie, .ximalaya]

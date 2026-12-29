@@ -1439,6 +1439,62 @@ struct CoreSkipRule: Codable, Sendable, Hashable {
     @Lenient var outroSec: Int = 0
 }
 
+struct CoreRexModule: Codable, Sendable, Hashable {
+    let index: Int?
+    let title: String?
+    let file: String?
+    let providers: [String]?
+    let functions: [String]?
+}
+
+struct CoreRexProvider: Codable, Sendable, Hashable {
+    let id: String?
+    let name: String?
+    let modules: [String]?
+}
+
+struct CoreLocalMediaEntry: Codable, Sendable, Hashable {
+    let id: String?
+    let title: String?
+    let uri: String?
+    let displayName: String?
+    let kind: String?
+    let addedAt: Int64?
+}
+
+struct CoreCacheClearResult: Codable, Sendable, Hashable {
+    let ok: Bool?
+    let source: String?
+    let kind: String?
+    let removedFiles: Int?
+    let removedBytes: Int64?
+}
+
+struct CoreRexResources: Codable, Sendable, Hashable {
+    let count: Int?
+    let providers: [CoreRexProvider]?
+    let modules: [CoreRexModule]?
+}
+
+struct CoreRexRunRequest: Codable, Sendable {
+    let module: String
+    let function: String
+    let params: [String: JSONValue]
+}
+
+struct CoreCalendarItem: Codable, Sendable, Hashable {
+    let source: String?
+    let id: String?
+    let title: String?
+    let tmdbId: String?
+    let nextAirDate: String?
+    let nextSeason: Int?
+    let nextEpisode: Int?
+    let nextEpisodeTitle: String?
+    let status: String?
+    let error: String?
+}
+
 struct CoreDownloadItem: Codable, Sendable, Hashable {
     @Lenient var jobId: String = ""
     @Lenient var source: ModeID = ModeID()

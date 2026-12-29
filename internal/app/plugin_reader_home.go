@@ -173,7 +173,14 @@ func (a *app) pluginTiles(c *ui.Context, p *pluginApp, key string, sec plugin.Fe
 		action = onOff(expanded, "收起", fmt.Sprintf("查看全部 · %d 个", len(sec.Cards)))
 	}
 	ui.Column(c.Key(key)).Gap(12).Children(func() {
-		if a.pluginSectionHead(c, key+":head", pluginFirstNonEmpty(sec.Title, sec.ID), action) {
+		headClicked := false
+		headTitle := pluginFirstNonEmpty(sec.Title, sec.ID)
+		if p.id == "emby" {
+			headClicked = a.pluginEmbyRexSectionHead(c, key+":head", headTitle, action)
+		} else {
+			headClicked = a.pluginSectionHead(c, key+":head", headTitle, action)
+		}
+		if headClicked {
 			if sec.More != "" {
 				a.pluginOpenListFor(p, sec.Title, sec.More)
 			} else {

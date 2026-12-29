@@ -50,6 +50,17 @@ protocol AsyncMediaRepository: Sendable {
     func search(query: String, mode: ModeID?, cursor: String) async throws -> [SearchSectionData]
     func hotKeywords(for mode: ModeID) async throws -> [String]
     func history(limit: Int) async throws -> [MediaCard]
+    func watchlist() async throws -> [MediaCard]
+    func setWatchlist(_ card: MediaCard, saved: Bool) async throws
+    func subscriptions() async throws -> [MediaCard]
+    func setSubscription(_ card: MediaCard, saved: Bool) async throws
+    func calendar() async throws -> [CoreCalendarItem]
+    func rexResources() async throws -> CoreRexResources
+    func rexRun(module: String, function: String, params: [String: JSONValue]) async throws -> JSONValue
+    func clearCache() async throws -> CoreCacheClearResult
+    func localItems() async throws -> [CoreLocalMediaEntry]
+    func addLocalItem(uri: String, kind: String, title: String, displayName: String) async throws -> CoreLocalMediaEntry
+    func removeLocalItem(id: String) async throws
     func play(_ card: MediaCard, routeId: String, episodeIndex: Int, episodeId: String, quality: String, wantQuality: String, audioQuality: String, audioTrack: String, keepLive: Bool) async throws -> PlaySessionData
     func tvboxSources() async throws -> [TvboxSourceItem]
     func liveGroups() async throws -> [LiveGroupItem]
@@ -327,6 +338,50 @@ final class CoreMediaRepository: AsyncMediaRepository {
 
     func setBookmark(_ card: MediaCard, saved: Bool) async throws {
         try await client.setBookmark(wireCard(card), saved: saved)
+    }
+
+    func watchlist() async throws -> [MediaCard] {
+        try await client.watchlist().map(card)
+    }
+
+    func setWatchlist(_ card: MediaCard, saved: Bool) async throws {
+        try await client.setWatchlist(wireCard(card), saved: saved)
+    }
+
+    func subscriptions() async throws -> [MediaCard] {
+        try await client.subscriptions().map(card)
+    }
+
+    func setSubscription(_ card: MediaCard, saved: Bool) async throws {
+        try await client.setSubscription(wireCard(card), saved: saved)
+    }
+
+    func calendar() async throws -> [CoreCalendarItem] {
+        try await client.calendar()
+    }
+
+    func rexResources() async throws -> CoreRexResources {
+        try await client.rexResources()
+    }
+
+    func rexRun(module: String, function: String, params: [String: JSONValue]) async throws -> JSONValue {
+        try await client.rexRun(module: module, function: function, params: params)
+    }
+
+    func clearCache() async throws -> CoreCacheClearResult {
+        try await client.clearCache()
+    }
+
+    func localItems() async throws -> [CoreLocalMediaEntry] {
+        try await client.localItems()
+    }
+
+    func addLocalItem(uri: String, kind: String, title: String, displayName: String) async throws -> CoreLocalMediaEntry {
+        try await client.addLocalItem(uri: uri, kind: kind, title: title, displayName: displayName)
+    }
+
+    func removeLocalItem(id: String) async throws {
+        try await client.removeLocalItem(id: id)
     }
 
     func play(

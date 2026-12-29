@@ -40,6 +40,7 @@ final class LongPlayerViewController: UIViewController {
     private var detail: MediaDetailData
     /// A finished download playing from disk or the core's local bundle: no /api/v1/play, no detail fetch.
     private let offlineDownload: CoreDownloadItem?
+    private let localEntry: CoreLocalMediaEntry?
 
     enum StageLayoutMode: Equatable {
         case portraitStacked
@@ -431,17 +432,18 @@ final class LongPlayerViewController: UIViewController {
     // MARK: - Init
 
     /// `playlist` is the list the card was opened from: the rooms beside a live one, the videos after another (#1742).
-    init(card: MediaCard, episodeIndex: Int?, multiLive: Bool, playlist: [MediaCard] = [], store: AppStore, router: AppRouting, offlineDownload: CoreDownloadItem? = nil, initialTab: Int = 0) {
+    init(card: MediaCard, episodeIndex: Int?, multiLive: Bool, playlist: [MediaCard] = [], store: AppStore, router: AppRouting, offlineDownload: CoreDownloadItem? = nil, localEntry: CoreLocalMediaEntry? = nil, initialTab: Int = 0) {
         self.card = card
         self.liveList = playlist.filter(\.isLiveRoomOnAir)
         self.queue = VideoQueue(playlist, playing: card)
         self.portraitCollapseCardId = card.id
         let resolvedEpisode = episodeIndex ?? (card.episode > 0 ? card.episode - 1 : 0)
         self.episodeIndex = max(0, resolvedEpisode)
-        self.startsAtResume = episodeIndex == nil && offlineDownload == nil
+        self.startsAtResume = episodeIndex == nil && offlineDownload == nil && localEntry == nil
         self.store = store
         self.router = router
         self.offlineDownload = offlineDownload
+        self.localEntry = localEntry
         self.activeTabIndex = max(0, min(1, initialTab))
         // Without a core the catalogue fills the page; with one the real detail loads in viewDidLoad.
         let loadedDetail = store.coreRepository == nil ? store.repository.detail(for: card) : Self.emptyDetail(for: card)
@@ -561,7 +563,9 @@ final class LongPlayerViewController: UIViewController {
 
         router.registerLongPlayer(self)
 
-        if startsAtResume && shouldWaitForDetailBeforePlay(for: card) {
+        if localEntry != nil {
+            startStream()
+        } else if startsAtResume && shouldWaitForDetailBeforePlay(for: card) {
             loadDetail(thenPlay: true)
         } else {
             startStream()
@@ -579,7 +583,9 @@ final class LongPlayerViewController: UIViewController {
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
-        store.recordHistory(card)
+        if localEntry == nil {
+            store.recordHistory(card)
+        }
         scheduleAutoHideHUD()
         if pausedByCover {
             pausedByCover = false
@@ -4643,6 +4649,11 @@ final class LongPlayerViewController: UIViewController {
 
     /// Opens the card on stage at `episodeIndex` (the core picks the route it left off on).
     private func startStream(startAt: Int? = nil) {
+        if let localEntry {
+            engine.openLocal(localEntry)
+            mount(engine.videoView, in: videoHost)
+            return
+        }
         if let offlineDownload {
             engine.openOffline(store.coreRepository?.offlineSession(offlineDownload), card: card, startAt: startAt)
             mount(engine.videoView, in: videoHost)

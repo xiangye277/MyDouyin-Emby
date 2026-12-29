@@ -393,7 +393,8 @@ type PlaySession struct {
 	IsVertical          bool              `json:"isVertical"`
 	AspectRatio         float64           `json:"aspectRatio"`
 	StreamURL           string            `json:"streamUrl"`
-	StreamType          string            `json:"streamType"` // hls dash progressive
+	StreamType          string            `json:"streamType"`         // hls dash progressive
+	LocalURI            string            `json:"localUri,omitempty"` // local playback source (SAF / file URL)
 	VideoCodec          string            `json:"videoCodec,omitempty"`
 	Headers             map[string]string `json:"headers"`
 	AudioURL            string            `json:"audioUrl"`

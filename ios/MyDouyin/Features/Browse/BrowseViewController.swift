@@ -1,4 +1,5 @@
 import UIKit
+import UniformTypeIdentifiers
 
 /// Adopted by screens that draw their own top chrome and hide `UINavigationController.navigationBar`.
 @MainActor
@@ -353,6 +354,15 @@ final class BrowseViewController: UIViewController, SystemNavigationBarHiding {
     private var collectionView: UICollectionView!
     private let refreshControl = UIRefreshControl()
     private let bottomTabVeilView = BottomTabVeilView()
+    private let embyToolbar = UIStackView()
+    private let embySearchButton = UIButton(type: .system)
+    private let embySortButton = UIButton(type: .system)
+    private let embyViewButton = UIButton(type: .system)
+    private let embyMineButton = UIButton(type: .system)
+    private let embyWatchingButton = UIButton(type: .system)
+    private let embyResourcesButton = UIButton(type: .system)
+    private let embyLocalButton = UIButton(type: .system)
+    private var embyListView = false
 
     // Presentation A: Immersive full-screen swipe mode chrome & embedded child
     private let immersiveContainerView = UIView()
@@ -879,7 +889,8 @@ final class BrowseViewController: UIViewController, SystemNavigationBarHiding {
             ? browseHeaderView.bounds.height
             : (view.safeAreaInsets.top + 44)
 
-        let topInset: CGFloat = hasCinematicHero ? 0 : headerHeight
+        let embyToolbarInset: CGFloat = embyToolbar.isHidden ? 0 : 46
+        let topInset: CGFloat = (hasCinematicHero ? 0 : headerHeight) + embyToolbarInset
         let bottomInset = max(view.safeAreaInsets.bottom, mainShell?.compactTabBarClearance ?? 0) + 20
         inbox?.additionalSafeAreaInsets.bottom = bottomInset - view.safeAreaInsets.bottom
 
@@ -1080,6 +1091,158 @@ final class BrowseViewController: UIViewController, SystemNavigationBarHiding {
             collectionView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             collectionView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
         ])
+        setupEmbyToolbar()
+    }
+
+    private func setupEmbyToolbar() {
+        embyToolbar.axis = .horizontal
+        embyToolbar.spacing = 8
+        embyToolbar.distribution = .fillEqually
+        embyToolbar.isHidden = true
+        embyToolbar.translatesAutoresizingMaskIntoConstraints = false
+        embyToolbar.addArrangedSubview(embySearchButton)
+        embyToolbar.addArrangedSubview(embySortButton)
+        embyToolbar.addArrangedSubview(embyViewButton)
+        embyToolbar.addArrangedSubview(embyMineButton)
+        embyToolbar.addArrangedSubview(embyWatchingButton)
+        embyToolbar.addArrangedSubview(embyResourcesButton)
+        embyToolbar.addArrangedSubview(embyLocalButton)
+        for button in [embySearchButton, embySortButton, embyViewButton, embyMineButton, embyWatchingButton, embyResourcesButton, embyLocalButton] {
+            button.tintColor = Theme.textPrimary
+            button.layer.cornerRadius = 19
+            button.layer.masksToBounds = true
+            button.backgroundColor = Theme.surface
+        }
+        embySearchButton.addTarget(self, action: #selector(didTapEmbySearch), for: .touchUpInside)
+        embySortButton.addTarget(self, action: #selector(didTapEmbySort), for: .touchUpInside)
+        embyViewButton.addTarget(self, action: #selector(didTapEmbyView), for: .touchUpInside)
+        embyMineButton.addTarget(self, action: #selector(didTapEmbyMine), for: .touchUpInside)
+        embyWatchingButton.addTarget(self, action: #selector(didTapEmbyWatching), for: .touchUpInside)
+        embyResourcesButton.addTarget(self, action: #selector(didTapEmbyResources), for: .touchUpInside)
+        embyLocalButton.addTarget(self, action: #selector(didTapEmbyLocal), for: .touchUpInside)
+        view.addSubview(embyToolbar)
+        NSLayoutConstraint.activate([
+            embyToolbar.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 46),
+            embyToolbar.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
+            embyToolbar.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+            embyToolbar.heightAnchor.constraint(equalToConstant: 38),
+        ])
+    }
+
+    @objc private func didTapEmbySearch() {
+        didTapSearch()
+    }
+
+    @objc private func didTapEmbySort() {
+        for section in sections {
+            guard case .filterBar(let groups, _) = section,
+                  let sortGroup = groups.first(where: { $0.key == "sort" }),
+                  sortGroup.options.count > 1 else { continue }
+            let current = selectedFilter["sort"] ?? sortGroup.options.first?.value ?? ""
+            let index = sortGroup.options.firstIndex(where: { $0.value == current }) ?? 0
+            let next = sortGroup.options[(index + 1) % sortGroup.options.count]
+            selectFilter(next.value, for: sortGroup)
+            return
+        }
+    }
+
+    @objc private func didTapEmbyView() {
+        embyListView.toggle()
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        reloadFeedContent(scrollToTop: false)
+        updateEmbyToolbar()
+    }
+
+    @objc private func didTapEmbyMine() {
+        let vc = EmbyMineViewController()
+        vc.onOpenSettings = { [weak self] in
+            guard let self else { return }
+            self.dismiss(animated: true) {
+                self.presentPluginSettings(for: self.store.activeMode)
+            }
+        }
+        let nav = UINavigationController(rootViewController: vc)
+        nav.modalPresentationStyle = .pageSheet
+        present(nav, animated: true)
+    }
+
+    @objc private func didTapEmbyWatching() {
+        let vc = EmbyWatchingViewController()
+        vc.cards = store.watchHistory.filter { $0.source == .emby }
+        vc.collectedCards = store.watchHistory.filter { $0.source == .emby && store.isCollected($0) }
+        vc.laterCards = store.watchlist.filter { $0.source == .emby }
+        vc.downloads = store.downloads.filter { $0.source == .emby }
+        vc.subscriptions = store.subscriptions.filter { $0.source == .emby }
+        vc.calendar = store.subscriptionCalendar
+        Task { [weak self, weak vc] in
+            guard let self else { return }
+            await self.store.refreshWatchlist()
+            await self.store.refreshSubscriptions()
+            vc?.laterCards = self.store.watchlist.filter { $0.source == .emby }
+            vc?.subscriptions = self.store.subscriptions.filter { $0.source == .emby }
+            vc?.calendar = self.store.subscriptionCalendar
+            vc?.reload()
+        }
+        vc.onOpen = { [weak self] card in
+            guard let self else { return }
+            self.dismiss(animated: true) {
+                self.router.openDetail(for: card, from: self)
+            }
+        }
+        let nav = UINavigationController(rootViewController: vc)
+        nav.modalPresentationStyle = .pageSheet
+        present(nav, animated: true)
+    }
+
+    @objc private func didTapEmbyResources() {
+        let vc = EmbyResourcesViewController(store: store)
+        let nav = UINavigationController(rootViewController: vc)
+        nav.modalPresentationStyle = .pageSheet
+        present(nav, animated: true)
+    }
+
+    @objc private func didTapEmbyLocal() {
+        let vc = EmbyLocalViewController(store: store, router: router)
+        let nav = UINavigationController(rootViewController: vc)
+        nav.modalPresentationStyle = .pageSheet
+        present(nav, animated: true)
+    }
+
+    private func configureEmbyButton(_ button: UIButton, title: String) {
+        var config = UIButton.Configuration.gray()
+        config.cornerStyle = .capsule
+        config.baseForegroundColor = Theme.textPrimary
+        config.baseBackgroundColor = Theme.surface
+        config.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 10, bottom: 0, trailing: 10)
+        config.attributedTitle = AttributedString(title, attributes: AttributeContainer([
+            .font: UIFont.systemFont(ofSize: 12.5, weight: .semibold),
+        ]))
+        button.configuration = config
+    }
+
+    private func updateEmbyToolbar() {
+        guard embyToolbar.superview != nil, collectionView != nil else { return }
+        let wasHidden = embyToolbar.isHidden
+        embyToolbar.isHidden = store.activeMode != .emby
+        configureEmbyButton(embySearchButton, title: "搜索影视库")
+        var sortLabel = "排序"
+        for section in sections {
+            if case .filterBar(let groups, _) = section,
+               let group = groups.first(where: { $0.key == "sort" }) {
+                let current = selectedFilter["sort"] ?? group.options.first?.value ?? ""
+                sortLabel = group.options.first(where: { $0.value == current })?.label ?? "排序"
+                break
+            }
+        }
+        configureEmbyButton(embySortButton, title: "排序 · \(sortLabel)")
+        configureEmbyButton(embyViewButton, title: embyListView ? "列表" : "海报")
+        configureEmbyButton(embyMineButton, title: "我的")
+        configureEmbyButton(embyWatchingButton, title: "在看")
+        configureEmbyButton(embyResourcesButton, title: "资源")
+        configureEmbyButton(embyLocalButton, title: "本地")
+        if wasHidden != embyToolbar.isHidden {
+            updateCollectionViewInsets()
+        }
     }
 
     private func makeLayout(
@@ -1467,6 +1630,7 @@ final class BrowseViewController: UIViewController, SystemNavigationBarHiding {
         loadChannels(for: mode)
 
         reloadFeedContent(scrollToTop: scrollToTop)
+        updateEmbyToolbar()
     }
 
     /// Refetches the mode's tabs; a changed list re-renders, and keeps the chosen tab when it still exists.
@@ -1853,6 +2017,7 @@ final class BrowseViewController: UIViewController, SystemNavigationBarHiding {
         selectedFilter = Self.updatedFilter(selectedFilter, selecting: value, forKey: group.key, mode: store.activeMode)
         if store.activeMode == .douyin, let id = activeChannel?.id { douyinFilters[id] = selectedFilter }
         reloadFeedContent(scrollToTop: false)
+        updateEmbyToolbar()
     }
 
     private func presentLiveSourcePicker(_ group: FilterGroupItem, selected: String) {
@@ -2309,6 +2474,39 @@ final class BrowseViewController: UIViewController, SystemNavigationBarHiding {
             }
 
         case .poster:
+            if mode == .emby {
+                if !isPrimaryBrowseChannel(channel) {
+                    // M2: a library channel is its own poster wall.
+                    appendShelves()
+                    if !items.isEmpty {
+                        if embyListView {
+                            result.append(.hongguoCompactRows(title: "影视库 · \(channel.title)", items: items))
+                        } else {
+                            result.append(.posterGrid(title: "影视库 · \(channel.title)", items: items, aspect: .poster))
+                        }
+                    }
+                    return result
+                }
+                // M1: full-bleed hero, continue watching, shelves, then the
+                // landscape rail used by Rex's "正在热映".
+                appendHero(limit: 4)
+                if result.isEmpty, let first = items.first {
+                    result.append(.cinematicHero(items: [first]))
+                    items.removeFirst()
+                }
+                appendResume()
+                appendShelves()
+                if !items.isEmpty {
+                    result.append(.shelf(MediaShelf(
+                        id: "emby-rex-now-playing",
+                        title: channel.id == "home" ? "正在热映" : "\(channel.title) · 正在热映",
+                        subtitle: "",
+                        aspect: .landscape,
+                        items: items
+                    )))
+                }
+                return result
+            }
             appendHero(limit: 4)
             appendResume()
             if channelId != "mine" {
@@ -3298,6 +3496,7 @@ extension BrowseViewController: UICollectionViewDataSource, UICollectionViewDele
                 selectedValue: selectedValue,
                 accent: Theme.accent(for: store.activeMode),
                 toggle: toggle,
+                rexStyle: store.activeMode == .emby,
                 onSelect: { [weak self] value in
                     guard let self, let group else { return }
                     self.selectFilter(value, for: group)
@@ -4516,6 +4715,7 @@ private final class FilterChipBarCell: UICollectionViewCell {
         selectedValue: String,
         accent: UIColor,
         toggle: Toggle?,
+        rexStyle: Bool = false,
         onSelect: @escaping (String) -> Void
     ) {
         self.onSelect = onSelect
@@ -4549,12 +4749,14 @@ private final class FilterChipBarCell: UICollectionViewCell {
             chipStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
             for (index, option) in options.enumerated() {
                 let button = InlineFilterButton(title: option.label.isEmpty ? "全部" : option.label, dotColor: nil)
+                button.rexStyle = rexStyle
                 button.tag = index
                 button.addTarget(self, action: #selector(didTapOption(_:)), for: .touchUpInside)
                 chipStack.addArrangedSubview(button)
             }
         }
         for case let button as InlineFilterButton in chipStack.arrangedSubviews {
+            button.rexStyle = rexStyle
             button.configure(selected: options[button.tag].value == selectedValue, accent: accent)
         }
     }
@@ -4922,6 +5124,14 @@ private final class InlineFilterButton: UIControl {
     private let dotColor: UIColor?
     private var isActiveOption = false
     private var optionAccent = Theme.accent(for: .hongguo)
+    private var chipHeight: NSLayoutConstraint!
+    var rexStyle = false {
+        didSet {
+            guard oldValue != rexStyle else { return }
+            chipHeight.constant = rexStyle ? 32 : 26
+            updateAppearance()
+        }
+    }
 
     init(title: String, dotColor: UIColor?) {
         self.dotColor = dotColor
@@ -4945,8 +5155,9 @@ private final class InlineFilterButton: UIControl {
         stack.translatesAutoresizingMaskIntoConstraints = false
         addSubview(stack)
 
+        chipHeight = heightAnchor.constraint(equalToConstant: 26)
         NSLayoutConstraint.activate([
-            heightAnchor.constraint(equalToConstant: 26),
+            chipHeight,
             dotView.widthAnchor.constraint(equalToConstant: 6),
             dotView.heightAnchor.constraint(equalToConstant: 6),
 
@@ -4977,17 +5188,271 @@ private final class InlineFilterButton: UIControl {
     }
 
     private func updateAppearance() {
+        applyContinuousCorners(rexStyle ? 16 : 13)
         layer.borderWidth = 0
         if isActiveOption {
-            let resolved = optionAccent.resolvedColor(with: traitCollection)
-            backgroundColor = resolved.withAlphaComponent(0.12)
-            titleLabel.textColor = optionAccent
+            if rexStyle {
+                backgroundColor = Theme.textPrimary
+                titleLabel.textColor = Theme.surface
+            } else {
+                let resolved = optionAccent.resolvedColor(with: traitCollection)
+                backgroundColor = resolved.withAlphaComponent(0.12)
+                titleLabel.textColor = optionAccent
+            }
             titleLabel.font = .systemFont(ofSize: 12.5, weight: .semibold)
         } else {
-            backgroundColor = .clear
+            backgroundColor = rexStyle ? Theme.surface : .clear
+            if rexStyle {
+                layer.borderWidth = 1
+                layer.borderColor = Theme.hairline.resolvedColor(with: traitCollection).cgColor
+            }
             titleLabel.textColor = Theme.textSecondary
             titleLabel.font = .systemFont(ofSize: 12.5, weight: .medium)
         }
+    }
+}
+
+/// M3 我的: a local Rex-style status/settings page. It deliberately does not
+/// request a plugin feed; MyEmby's core only declares the home channel.
+private final class EmbyMineViewController: UIViewController {
+    var onOpenSettings: (() -> Void)?
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title = "我的"
+        view.backgroundColor = Theme.canvas
+        navigationItem.rightBarButtonItem = UIBarButtonItem(
+            barButtonSystemItem: .done, target: self, action: #selector(close)
+        )
+
+        let scroll = UIScrollView()
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(scroll)
+        NSLayoutConstraint.activate([
+            scroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            scroll.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+        ])
+
+        let stack = UIStackView()
+        stack.axis = .vertical
+        stack.spacing = 12
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        scroll.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 18),
+            stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -24),
+            stack.leadingAnchor.constraint(equalTo: scroll.frameLayoutGuide.leadingAnchor, constant: 16),
+            stack.trailingAnchor.constraint(equalTo: scroll.frameLayoutGuide.trailingAnchor, constant: -16),
+        ])
+
+        let header = UILabel()
+        header.text = "我的\nMyEmby · HomeNAS"
+        header.numberOfLines = 2
+        header.font = .systemFont(ofSize: 30, weight: .bold)
+        header.textColor = Theme.textPrimary
+        stack.addArrangedSubview(header)
+
+        let status = makeCard(title: "已连接", subtitle: "HomeNAS · Emby 媒体库")
+        addTap(to: status)
+        stack.addArrangedSubview(status)
+        let groups = [
+            ("播放与跳过", "片头片尾规则、播放偏好"),
+            ("账号与连接", "Emby 服务器地址、用户名与连接"),
+            ("资源与模块", "网关与 31 个模块资源"),
+            ("数据与同步", "观看进度与规则保存在本机"),
+            ("关于 MyEmby", "插件版本与信息"),
+        ]
+        for group in groups {
+            let card = makeCard(title: group.0, subtitle: group.1)
+            addTap(to: card)
+            stack.addArrangedSubview(card)
+        }
+    }
+
+    private func addTap(to view: UIView) {
+        view.isUserInteractionEnabled = true
+        view.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(openSettings)))
+    }
+
+    @objc private func openSettings() {
+        onOpenSettings?()
+    }
+
+    private func makeCard(title: String, subtitle: String) -> UIView {
+        let card = UIStackView()
+        card.axis = .vertical
+        card.spacing = 4
+        card.isLayoutMarginsRelativeArrangement = true
+        card.layoutMargins = UIEdgeInsets(top: 14, left: 16, bottom: 14, right: 16)
+        card.backgroundColor = Theme.surface
+        card.applyContinuousCorners(16)
+
+        let titleLabel = UILabel()
+        titleLabel.text = title
+        titleLabel.font = .systemFont(ofSize: 15, weight: .semibold)
+        titleLabel.textColor = Theme.textPrimary
+        let subLabel = UILabel()
+        subLabel.text = subtitle
+        subLabel.numberOfLines = 0
+        subLabel.font = .systemFont(ofSize: 12)
+        subLabel.textColor = Theme.textSecondary
+        card.addArrangedSubview(titleLabel)
+        card.addArrangedSubview(subLabel)
+        return card
+    }
+
+    @objc private func close() {
+        dismiss(animated: true)
+    }
+}
+
+/// Local "在看" page for MyEmby. Six Rex tabs live in a system segmented
+/// control; no plugin feed request is made while switching them.
+private final class EmbyWatchingViewController: UIViewController {
+    var cards: [MediaCard] = []
+    var collectedCards: [MediaCard] = []
+    var laterCards: [MediaCard] = []
+    var downloads: [CoreDownloadItem] = []
+    var subscriptions: [MediaCard] = []
+    var calendar: [CoreCalendarItem] = []
+    var onOpen: ((MediaCard) -> Void)?
+    private let tabs = ["在看", "待看", "收藏", "订阅", "下载", "日历"]
+    private let segmented = UISegmentedControl()
+    private let content = UILabel()
+    private let listStack = UIStackView()
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title = "在看"
+        view.backgroundColor = Theme.canvas
+        navigationItem.rightBarButtonItem = UIBarButtonItem(
+            barButtonSystemItem: .done, target: self, action: #selector(close)
+        )
+        segmented.translatesAutoresizingMaskIntoConstraints = false
+        for (index, title) in tabs.enumerated() {
+            segmented.insertSegment(withTitle: title, at: index, animated: false)
+        }
+        segmented.selectedSegmentIndex = 0
+        segmented.addTarget(self, action: #selector(changed), for: .valueChanged)
+        view.addSubview(segmented)
+
+        content.translatesAutoresizingMaskIntoConstraints = false
+        content.numberOfLines = 0
+        content.font = .systemFont(ofSize: 14, weight: .medium)
+        content.textColor = Theme.textSecondary
+        content.backgroundColor = Theme.surface
+        content.layer.cornerRadius = 16
+        content.layer.masksToBounds = true
+        content.text = "    还没有在看的内容"
+        view.addSubview(content)
+
+        listStack.axis = .vertical
+        listStack.spacing = 8
+        listStack.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(listStack)
+
+        NSLayoutConstraint.activate([
+            segmented.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 16),
+            segmented.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
+            segmented.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+            content.topAnchor.constraint(equalTo: segmented.bottomAnchor, constant: 16),
+            content.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
+            content.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+            content.heightAnchor.constraint(greaterThanOrEqualToConstant: 96),
+            listStack.topAnchor.constraint(equalTo: segmented.bottomAnchor, constant: 16),
+            listStack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
+            listStack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+        ])
+        render()
+    }
+
+    @objc private func changed() {
+        render()
+    }
+
+    func reload() {
+        if isViewLoaded { render() }
+    }
+
+    private func render() {
+        listStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        let index = segmented.selectedSegmentIndex
+        if index == 4 {
+            content.isHidden = !downloads.isEmpty
+            content.text = "    暂无下载内容"
+            for item in downloads {
+                var config = UIButton.Configuration.gray()
+                config.cornerStyle = .medium
+                config.baseBackgroundColor = Theme.surface
+                config.baseForegroundColor = Theme.textPrimary
+                var title = AttributedString(item.title.isEmpty ? item.id : item.title)
+                title.font = .systemFont(ofSize: 15, weight: .semibold)
+                var sub = AttributedString("\n" + (item.subtitle.isEmpty ? item.status : item.subtitle))
+                sub.font = .systemFont(ofSize: 12)
+                sub.foregroundColor = Theme.textSecondary
+                config.attributedTitle = title + sub
+                listStack.addArrangedSubview(UIButton(configuration: config))
+            }
+            return
+        }
+        if index == 5 {
+            content.isHidden = !calendar.isEmpty
+            content.text = "    暂无排期"
+            for item in calendar {
+                var config = UIButton.Configuration.gray()
+                config.cornerStyle = .medium
+                config.baseBackgroundColor = Theme.surface
+                config.baseForegroundColor = Theme.textPrimary
+                var title = AttributedString(item.title ?? item.id ?? "")
+                title.font = .systemFont(ofSize: 15, weight: .semibold)
+                var parts: [String] = []
+                if let date = item.nextAirDate, !date.isEmpty { parts.append(date) }
+                if let season = item.nextSeason, let episode = item.nextEpisode { parts.append("S\(season)E\(episode)") }
+                if let error = item.error, !error.isEmpty { parts.append(error) }
+                else if let status = item.status, !status.isEmpty { parts.append(status) }
+                var sub = AttributedString("\n" + (parts.isEmpty ? "暂无排期" : parts.joined(separator: " · ")))
+                sub.font = .systemFont(ofSize: 12)
+                sub.foregroundColor = Theme.textSecondary
+                config.attributedTitle = title + sub
+                listStack.addArrangedSubview(UIButton(configuration: config))
+            }
+            return
+        }
+        let visible: [MediaCard]
+        switch index {
+        case 0: visible = cards
+        case 1: visible = laterCards
+        case 2: visible = collectedCards
+        case 3: visible = subscriptions
+        default: visible = []
+        }
+        content.isHidden = !visible.isEmpty
+        content.text = index == 0 ? "    还没有在看的内容" : "    暂无\(tabs[index])内容"
+        for card in visible.prefix(12) {
+            var config = UIButton.Configuration.gray()
+            config.cornerStyle = .medium
+            config.baseBackgroundColor = Theme.surface
+            config.baseForegroundColor = Theme.textPrimary
+            var title = AttributedString(card.title)
+            title.font = .systemFont(ofSize: 15, weight: .semibold)
+            var sub = AttributedString("\n")
+            if card.episode > 0 { sub += AttributedString("第 \(card.episode) 集") }
+            if card.progressSec > 0 { sub += AttributedString(" · 看到 \(card.progressSec / 60) 分钟") }
+            sub.font = .systemFont(ofSize: 12)
+            sub.foregroundColor = Theme.textSecondary
+            config.attributedTitle = title + sub
+            config.titleLineBreakMode = .byTruncatingTail
+            let button = UIButton(configuration: config)
+            button.contentHorizontalAlignment = .leading
+            button.addAction(UIAction { [weak self] _ in self?.onOpen?(card) }, for: .touchUpInside)
+            listStack.addArrangedSubview(button)
+        }
+    }
+
+    @objc private func close() {
+        dismiss(animated: true)
     }
 }
 
@@ -5222,6 +5687,399 @@ extension UIViewController {
         Task { [weak self] in
             let message = await store.checkHongguoUpdates()
             if let self { ToastPresenter.show(message, in: self) }
+        }
+    }
+}
+
+/// M4 资源库: module list, module detail, functions and guarded core calls.
+private final class EmbyResourcesViewController: UIViewController {
+    private let store: AppStore
+    private var paramsText = "{}"
+    private var paramsError = ""
+    private var query = ""
+    private var provider = ""
+    private let scroll = UIScrollView()
+    private let stack = UIStackView()
+
+    init(store: AppStore) {
+        self.store = store
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title = "资源库"
+        view.backgroundColor = Theme.canvas
+        navigationItem.rightBarButtonItem = UIBarButtonItem(
+            barButtonSystemItem: .done, target: self, action: #selector(close)
+        )
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(scroll)
+        stack.axis = .vertical
+        stack.spacing = 10
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        scroll.addSubview(stack)
+        NSLayoutConstraint.activate([
+            scroll.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
+            scroll.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            scroll.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            stack.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor, constant: 16),
+            stack.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor, constant: -24),
+            stack.leadingAnchor.constraint(equalTo: scroll.frameLayoutGuide.leadingAnchor, constant: 16),
+            stack.trailingAnchor.constraint(equalTo: scroll.frameLayoutGuide.trailingAnchor, constant: -16),
+        ])
+        Task { [weak self] in
+            await self?.store.refreshRexResources()
+            self?.renderList()
+        }
+    }
+
+    private func clear() {
+        stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+    }
+
+    private func label(_ text: String, size: CGFloat = 14, weight: UIFont.Weight = .regular) -> UILabel {
+        let label = UILabel()
+        label.text = text
+        label.numberOfLines = 0
+        label.font = .systemFont(ofSize: size, weight: weight)
+        label.textColor = Theme.textPrimary
+        return label
+    }
+
+    private func card(_ title: String, _ subtitle: String, action: (() -> Void)? = nil) -> UIButton {
+        var config = UIButton.Configuration.gray()
+        config.cornerStyle = .medium
+        config.baseBackgroundColor = Theme.surface
+        config.baseForegroundColor = Theme.textPrimary
+        var t = AttributedString(title)
+        t.font = .systemFont(ofSize: 15, weight: .semibold)
+        var s = AttributedString("\n" + subtitle)
+        s.font = .systemFont(ofSize: 12)
+        s.foregroundColor = Theme.textSecondary
+        config.attributedTitle = t + s
+        let button = UIButton(configuration: config)
+        button.contentHorizontalAlignment = .leading
+        if let action {
+            button.addAction(UIAction { _ in action() }, for: .touchUpInside)
+        }
+        return button
+    }
+
+    private func renderList() {
+        clear()
+        if !store.rexError.isEmpty {
+            stack.addArrangedSubview(label("资源库不可用：\(store.rexError)", size: 13))
+            return
+        }
+        guard let modules = store.rexResources?.modules else {
+            stack.addArrangedSubview(label("正在加载资源库…", size: 13))
+            return
+        }
+        stack.addArrangedSubview(label("31 个模块资源", size: 13))
+        let search = UITextField()
+        search.text = query
+        search.placeholder = "搜索模块、provider 或函数"
+        search.font = .systemFont(ofSize: 13)
+        search.textColor = Theme.textPrimary
+        search.backgroundColor = Theme.surface
+        search.layer.cornerRadius = 10
+        search.returnKeyType = .search
+        search.addAction(UIAction { [weak self] _ in
+            self?.query = search.text ?? ""
+            self?.renderList()
+        }, for: .editingDidEndOnExit)
+        stack.addArrangedSubview(search)
+
+        let providerScroll = UIScrollView()
+        providerScroll.showsHorizontalScrollIndicator = false
+        providerScroll.translatesAutoresizingMaskIntoConstraints = false
+        providerScroll.heightAnchor.constraint(equalToConstant: 40).isActive = true
+        let providerRow = UIStackView()
+        providerRow.axis = .horizontal
+        providerRow.spacing = 6
+        providerRow.translatesAutoresizingMaskIntoConstraints = false
+        providerScroll.addSubview(providerRow)
+        NSLayoutConstraint.activate([
+            providerRow.leadingAnchor.constraint(equalTo: providerScroll.contentLayoutGuide.leadingAnchor),
+            providerRow.trailingAnchor.constraint(equalTo: providerScroll.contentLayoutGuide.trailingAnchor),
+            providerRow.topAnchor.constraint(equalTo: providerScroll.contentLayoutGuide.topAnchor),
+            providerRow.bottomAnchor.constraint(equalTo: providerScroll.contentLayoutGuide.bottomAnchor),
+            providerRow.heightAnchor.constraint(equalTo: providerScroll.frameLayoutGuide.heightAnchor),
+        ])
+        stack.addArrangedSubview(providerScroll)
+        addProviderButton(to: providerRow, id: "", title: "全部")
+        for p in store.rexResources?.providers ?? [] {
+            addProviderButton(to: providerRow, id: p.id ?? "", title: p.name ?? p.id ?? "")
+        }
+
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        for module in modules {
+            if !provider.isEmpty, !(module.providers ?? []).contains(provider) { continue }
+            if !needle.isEmpty {
+                let hay = ([module.title ?? "", module.file ?? ""] + (module.functions ?? [])).joined(separator: " ").lowercased()
+                if !hay.contains(needle) { continue }
+            }
+            let title = module.title?.isEmpty == false ? module.title! : (module.file ?? "")
+            let count = module.functions?.count ?? 0
+            let button = card(title, "\(module.file ?? "") · \(count) 个函数") { [weak self] in
+                self?.renderDetail(module)
+            }
+            stack.addArrangedSubview(button)
+        }
+    }
+
+    private func addProviderButton(to row: UIStackView, id: String, title: String) {
+        var config = UIButton.Configuration.gray()
+        config.cornerStyle = .capsule
+        config.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12)
+        config.baseBackgroundColor = provider == id ? Theme.textPrimary : Theme.surface
+        config.baseForegroundColor = provider == id ? Theme.canvas : Theme.textSecondary
+        config.attributedTitle = AttributedString(title)
+        let button = UIButton(configuration: config)
+        button.addAction(UIAction { [weak self] _ in
+            self?.provider = id
+            self?.renderList()
+        }, for: .touchUpInside)
+        row.addArrangedSubview(button)
+    }
+
+    private func renderDetail(_ module: CoreRexModule) {
+        clear()
+        let back = UIButton(type: .system)
+        back.setTitle("返回资源库", for: .normal)
+        back.addAction(UIAction { [weak self] _ in self?.renderList() }, for: .touchUpInside)
+        stack.addArrangedSubview(back)
+        stack.addArrangedSubview(label(module.title ?? module.file ?? "未命名模块", size: 22, weight: .bold))
+        stack.addArrangedSubview(label(module.file ?? "", size: 12))
+        let paramsField = UITextField()
+        paramsField.text = paramsText
+        paramsField.placeholder = "参数 JSON，例如 {\"hub_source\":\"trakt\"}"
+        paramsField.font = .systemFont(ofSize: 12)
+        paramsField.textColor = Theme.textPrimary
+        paramsField.backgroundColor = Theme.surface
+        paramsField.layer.cornerRadius = 10
+        paramsField.addAction(UIAction { [weak self] _ in self?.paramsText = paramsField.text ?? "{}" }, for: .editingChanged)
+        stack.addArrangedSubview(paramsField)
+        if !paramsError.isEmpty {
+            stack.addArrangedSubview(label(paramsError, size: 12))
+        }
+        let functions = module.functions ?? []
+        for fn in functions {
+            stack.addArrangedSubview(card(fn, "调用") { [weak self] in
+                guard let self else { return }
+                guard let data = self.paramsText.data(using: .utf8),
+                      let params = try? JSONDecoder().decode([String: JSONValue].self, from: data) else {
+                    self.paramsError = "参数 JSON 无效"
+                    self.renderDetail(module)
+                    return
+                }
+                self.paramsError = ""
+                Task { @MainActor in
+                    await self.store.runRex(module: module.file ?? "", function: fn, params: params)
+                    self.renderDetail(module)
+                }
+            })
+        }
+        if let result = store.rexRunResult {
+            stack.addArrangedSubview(label("调用结果：\n\(result)", size: 12))
+        }
+        if !store.rexError.isEmpty {
+            stack.addArrangedSubview(label(store.rexError, size: 12))
+        }
+    }
+
+    @objc private func close() {
+        dismiss(animated: true)
+    }
+}
+
+/// M6 本地: downloads / offline cache / import. No server paths or tokens.
+private final class EmbyLocalViewController: UIViewController, UIDocumentPickerDelegate {
+    private let store: AppStore
+    private let router: AppRouting
+    private let segmented = UISegmentedControl(items: ["下载", "离线缓存", "导入"])
+    private let listStack = UIStackView()
+    private let emptyLabel = UILabel()
+
+    init(store: AppStore, router: AppRouting) {
+        self.store = store
+        self.router = router
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        title = "本地"
+        view.backgroundColor = Theme.canvas
+        navigationItem.rightBarButtonItem = UIBarButtonItem(
+            barButtonSystemItem: .done, target: self, action: #selector(close)
+        )
+        segmented.selectedSegmentIndex = 0
+        segmented.addTarget(self, action: #selector(changed), for: .valueChanged)
+        segmented.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(segmented)
+        listStack.axis = .vertical
+        listStack.spacing = 8
+        listStack.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(listStack)
+        emptyLabel.font = .systemFont(ofSize: 13)
+        emptyLabel.textColor = Theme.textSecondary
+        emptyLabel.numberOfLines = 0
+        emptyLabel.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(emptyLabel)
+        NSLayoutConstraint.activate([
+            segmented.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 16),
+            segmented.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
+            segmented.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+            listStack.topAnchor.constraint(equalTo: segmented.bottomAnchor, constant: 16),
+            listStack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
+            listStack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+            emptyLabel.topAnchor.constraint(equalTo: segmented.bottomAnchor, constant: 16),
+            emptyLabel.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 16),
+            emptyLabel.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -16),
+        ])
+        Task { [weak self] in
+            await self?.store.refreshDownloads()
+            await self?.store.refreshLocalMediaItems()
+            self?.render()
+        }
+    }
+
+    @objc private func changed() {
+        render()
+    }
+
+    private func render() {
+        listStack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        let index = segmented.selectedSegmentIndex
+        if index != 0 {
+            emptyLabel.isHidden = false
+            if index == 1 {
+                emptyLabel.text = "只清理应用自身的 Emby 封面缓存，不删除下载文件或用户媒体。"
+                var config = UIButton.Configuration.gray()
+                config.cornerStyle = .capsule
+                config.baseBackgroundColor = Theme.surface
+                config.baseForegroundColor = Theme.textPrimary
+                config.attributedTitle = AttributedString("清理封面缓存")
+                let button = UIButton(configuration: config)
+                button.addAction(UIAction { [weak self] _ in
+                    guard let self else { return }
+                    Task { @MainActor in
+                        await self.store.clearEmbyCache()
+                        self.render()
+                    }
+                }, for: .touchUpInside)
+                listStack.addArrangedSubview(button)
+                if !store.cacheClearMessage.isEmpty {
+                    let msg = UILabel()
+                    msg.text = store.cacheClearMessage
+                    msg.font = .systemFont(ofSize: 12)
+                    msg.textColor = Theme.textSecondary
+                    listStack.addArrangedSubview(msg)
+                }
+            } else {
+                emptyLabel.text = store.localMediaItems.isEmpty
+                    ? "选择本地文件或拖入文件"
+                    : "已登记 \(store.localMediaItems.count) 个本地目录"
+                var config = UIButton.Configuration.gray()
+                config.cornerStyle = .capsule
+                config.baseBackgroundColor = Theme.surface
+                config.baseForegroundColor = Theme.textPrimary
+                config.attributedTitle = AttributedString("选择本地文件夹")
+                let button = UIButton(configuration: config)
+                button.addAction(UIAction { [weak self] _ in self?.pickFolder() }, for: .touchUpInside)
+                listStack.addArrangedSubview(button)
+                for item in store.localMediaItems.prefix(50) {
+                    let open = UIButton(type: .system)
+                    open.setTitle(item.displayName?.isEmpty == false
+                        ? item.displayName
+                        : ((item.title?.isEmpty == false ? item.title : item.id) ?? ""), for: .normal)
+                    open.contentHorizontalAlignment = .left
+                    open.addAction(UIAction { [weak self] _ in
+                        self?.openLocalItem(item)
+                    }, for: .touchUpInside)
+                    let remove = UIButton(type: .system)
+                    remove.setTitle("移除", for: .normal)
+                    remove.addAction(UIAction { [weak self] _ in
+                        guard let self, let id = item.id, !id.isEmpty else { return }
+                        Task { @MainActor in
+                            await self.store.removeLocalMediaItem(id: id)
+                            self.render()
+                        }
+                    }, for: .touchUpInside)
+                    let row = UIStackView(arrangedSubviews: [open, remove])
+                    row.axis = .horizontal
+                    row.alignment = .center
+                    row.spacing = 8
+                    listStack.addArrangedSubview(row)
+                }
+            }
+            return
+        }
+        let items = store.downloads.filter { $0.source == .emby }
+        if items.isEmpty {
+            emptyLabel.isHidden = false
+            emptyLabel.text = "暂无下载内容"
+            return
+        }
+        emptyLabel.isHidden = true
+        for item in items {
+            var config = UIButton.Configuration.gray()
+            config.cornerStyle = .medium
+            config.baseBackgroundColor = Theme.surface
+            config.baseForegroundColor = Theme.textPrimary
+            var title = AttributedString(item.title.isEmpty ? item.id : item.title)
+            title.font = .systemFont(ofSize: 15, weight: .semibold)
+            var sub = AttributedString("\n" + (item.subtitle.isEmpty ? item.status : item.subtitle))
+            sub.font = .systemFont(ofSize: 12)
+            sub.foregroundColor = Theme.textSecondary
+            config.attributedTitle = title + sub
+            listStack.addArrangedSubview(UIButton(configuration: config))
+        }
+    }
+
+    @objc private func close() {
+        dismiss(animated: true)
+    }
+
+    private func pickFolder() {
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [.folder], asCopy: false)
+        picker.delegate = self
+        picker.allowsMultipleSelection = false
+        present(picker, animated: true)
+    }
+
+    private func openLocalItem(_ item: CoreLocalMediaEntry) {
+        let title = item.title?.isEmpty == false ? item.title! : (item.displayName ?? "")
+        let card = MediaCard(
+            id: item.id ?? "", source: .emby, title: title, subtitle: "",
+            author: "", authorId: "", aspect: .landscape, badge: "", categoryTag: "",
+            score: "", durationSec: 0, progressSec: 0, episode: 0, totalEpisodes: 0,
+            isLive: false, isVertical: false, viewerCountText: "", likeCountText: "",
+            commentCountText: "", publishedText: "", artworkMood: .inkPorcelain,
+            artworkMonogram: "L", coverURL: nil
+        )
+        router.openLongPlayer(
+            card: card, episodeIndex: 0, multiLive: false, playlist: [card], from: self,
+            localEntry: item
+        )
+    }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        guard let url = urls.first else { return }
+        Task { [weak self] in
+            await self?.store.addLocalMediaFolder(url)
+            self?.render()
         }
     }
 }

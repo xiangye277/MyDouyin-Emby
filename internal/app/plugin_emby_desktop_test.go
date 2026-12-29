@@ -50,10 +50,12 @@ type fakeEmbyDesktopPlugin struct {
 	progressEvs   []plugin.PlayProgressEvent
 	resolveCalls  []pluginResolveCall
 
-	detail   plugin.WorkDetail
-	episodes []plugin.EpisodeItem
-	stream   plugin.ResolvedStream
-	mediaCli *http.Client
+	detail       plugin.WorkDetail
+	episodes     []plugin.EpisodeItem
+	episodeErr   error
+	homeOverride []plugin.FeedSection
+	stream       plugin.ResolvedStream
+	mediaCli     *http.Client
 }
 
 func newFakeEmbyDesktopPlugin() *fakeEmbyDesktopPlugin {
@@ -227,6 +229,9 @@ func (f *fakeEmbyDesktopPlugin) HomeFeed(context.Context, string) (plugin.HomeFe
 	if !f.configured {
 		return plugin.HomeFeed{}, nil
 	}
+	if f.homeOverride != nil {
+		return plugin.HomeFeed{Sections: f.homeOverride}, nil
+	}
 	return plugin.HomeFeed{
 		Sections: []plugin.FeedSection{
 			{
@@ -262,15 +267,15 @@ func (f *fakeEmbyDesktopPlugin) BrowseCatalog(_ context.Context, q plugin.Browse
 	if !f.configured {
 		return plugin.BrowsePage{}, nil
 	}
-	switch q.Kind {
-	case "lib:tvshows":
+	switch {
+	case q.Kind == "lib:tvshows":
 		return plugin.BrowsePage{
 			Page: 1,
 			Cards: []plugin.CatalogCard{
 				{ID: "series-1", Title: "三体剧集", ContentKind: "series", Playable: true},
 			},
 		}, nil
-	case "favorites":
+	case q.Kind == "favorites" || q.Filters["list"] == "favorites":
 		return plugin.BrowsePage{
 			Page: 1,
 			Cards: []plugin.CatalogCard{
@@ -307,6 +312,9 @@ func (f *fakeEmbyDesktopPlugin) Detail(_ context.Context, variantID string) (plu
 func (f *fakeEmbyDesktopPlugin) Episodes(_ context.Context, _ string, offset, limit int) (plugin.EpisodePage, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.episodeErr != nil {
+		return plugin.EpisodePage{}, f.episodeErr
+	}
 	if len(f.episodes) == 0 {
 		return plugin.EpisodePage{}, nil
 	}
@@ -326,7 +334,7 @@ func (f *fakeEmbyDesktopPlugin) Episodes(_ context.Context, _ string, offset, li
 func (f *fakeEmbyDesktopPlugin) AllEpisodes(_ context.Context, _ string) ([]plugin.EpisodeItem, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return slices.Clone(f.episodes), nil
+	return slices.Clone(f.episodes), f.episodeErr
 }
 
 func (f *fakeEmbyDesktopPlugin) ResolvePlayable(_ context.Context, tok, pref string) (plugin.ResolvedStream, error) {
@@ -362,8 +370,12 @@ func (f *fakeEmbyDesktopPlugin) ReportPlayProgress(_ context.Context, ev plugin.
 }
 
 func registerFakeEmbyDesktop(a *app, fake *fakeEmbyDesktopPlugin) plugin.Manifest {
+	return registerFakeEmbyDesktopAs(a, fake, "emby_test")
+}
+
+func registerFakeEmbyDesktopAs(a *app, fake *fakeEmbyDesktopPlugin, id string) plugin.Manifest {
 	m := plugin.Manifest{
-		ID:          "emby_test",
+		ID:          id,
 		Version:     "0.1.0",
 		Name:        "MyEmby",
 		Label:       "Emby",
@@ -576,6 +588,92 @@ func TestPluginEmbyDynamicChannelsAndCatalogReload(t *testing.T) {
 	env.wait(t, "movies library hidden after reload", func() bool {
 		return p.dynChannelsLoaded && !p.dynChannelsLoading && !env.tt.HasText("电影库") && env.tt.HasText("剧集库")
 	})
+}
+
+func TestPluginEmbyRexCatalogSortRequiresApply(t *testing.T) {
+	env := newPluginTestEnv(t)
+	fake := newFakeEmbyDesktopPlugin()
+	fake.configured = true
+	registerFakeEmbyDesktopAs(env.a, fake, "emby")
+	env.a.switchMode(pluginMode("emby"))
+	env.a.pluginSelectRoot(pluginRootCatalog)
+	p := env.a.activePlugin()
+	env.wait(t, "initial Emby catalog", func() bool { return p.catalog.loaded && !p.catalog.loading && env.tt.HasText("沙丘 2") })
+	fake.mu.Lock()
+	before := len(fake.browseCalls)
+	fake.mu.Unlock()
+	for _, label := range []string{"排序 ˅", "评分最高"} {
+		if err := env.tt.Click(label); err != nil {
+			t.Fatalf("click %q: %v", label, err)
+		}
+	}
+	fake.mu.Lock()
+	staged := len(fake.browseCalls)
+	fake.mu.Unlock()
+	if staged != before || p.catFilters["sort"] == "rating" || p.rexCatalogDraft["sort"] != "rating" {
+		t.Fatal("sort choice should remain a draft before applying")
+	}
+	if err := env.tt.Click("应用筛选"); err != nil {
+		t.Fatal(err)
+	}
+	env.wait(t, "apply sort and reload", func() bool { return p.catFilters["sort"] == "rating" && p.catalog.loaded && !p.catalog.loading })
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	if len(fake.browseCalls) != before+1 {
+		t.Fatalf("apply requested %d loads; want 1", len(fake.browseCalls)-before)
+	}
+	if q := fake.browseCalls[before]; q.Filters["sort"] != "rating" && q.Sort != "rating" {
+		t.Fatalf("request did not carry the applied rating sort: %+v", q)
+	}
+}
+
+func TestPluginEmbyRexWatchingFavoritesQueriesServerList(t *testing.T) {
+	env := newPluginTestEnv(t)
+	fake := newFakeEmbyDesktopPlugin()
+	fake.configured = true
+	fake.homeOverride = []plugin.FeedSection{}
+	registerFakeEmbyDesktopAs(env.a, fake, "emby")
+	env.a.switchMode(pluginMode("emby"))
+	env.a.pluginSelectRoot(pluginRootWatching)
+	env.a.activePlugin().rexWatchingTab = 2
+	env.wait(t, "server favorites", func() bool { return env.tt.HasText("收藏影片") })
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	count := 0
+	for _, q := range fake.browseCalls {
+		if q.Filters["list"] == "favorites" && q.Page == 1 {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Fatalf("first favorites page requested %d times; want 1", count)
+	}
+}
+
+func TestPluginEmbyRexMineUsesConnectionStatusWithoutAccountDetails(t *testing.T) {
+	env := newPluginTestEnv(t)
+	fake := newFakeEmbyDesktopPlugin()
+	fake.username = "private-fixture-account"
+	registerFakeEmbyDesktopAs(env.a, fake, "emby")
+	env.a.switchMode(pluginMode("emby"))
+	env.a.pluginSelectRoot(pluginRootMine)
+	p := env.a.activePlugin()
+	env.wait(t, "unconfigured summary", func() bool { return p.settings.loaded && slices.Contains(env.tt.Texts(), "未连接") })
+	if slices.Contains(env.tt.Texts(), "已连接") {
+		t.Fatal("an open plugin without a configured server must not report connected")
+	}
+	fake.mu.Lock()
+	fake.configured = true
+	fake.mu.Unlock()
+	env.a.pluginLoadSettingsSchema(p)
+	env.wait(t, "connected summary", func() bool {
+		return slices.Contains(env.tt.Texts(), "已连接") && !slices.Contains(env.tt.Texts(), "未连接")
+	})
+	for _, text := range env.tt.Texts() {
+		if strings.Contains(text, "private-fixture-account") || strings.Contains(text, "MyNAS") {
+			t.Fatalf("connection summary showed an account or server name: %q", text)
+		}
+	}
 }
 
 func TestPluginEmbyMultiSeasonDrawerAndHeaderInteract(t *testing.T) {
@@ -929,6 +1027,59 @@ func TestPluginEmbyPlayerEpisodeTitles(t *testing.T) {
 	texts := env.tt.Texts()
 	if !slices.Contains(texts, "第1集") || !slices.Contains(texts, "第2集") {
 		t.Fatalf("drawer cells: %q", texts)
+	}
+}
+
+func TestPluginEmbyRexDetailRecoversFromEpisodeFailure(t *testing.T) {
+	env := newPluginTestEnv(t)
+	fake := newFakeEmbyDesktopPlugin()
+	fake.configured = true
+	fake.episodeErr = fmt.Errorf("episode fixture unavailable")
+	registerFakeEmbyDesktopAs(env.a, fake, "emby")
+	env.a.switchMode(pluginMode("emby"))
+	p := env.a.activePlugin()
+	env.a.pluginOpenCardFor(p, plugin.CatalogCard{ID: "s", Title: "测试剧集", ContentKind: "series"})
+	env.wait(t, "episode failure", func() bool {
+		return p.player != nil && strings.Contains(p.player.detailErr, "episode fixture unavailable")
+	})
+	if !p.player.detailOnly || !p.player.detailLoaded {
+		t.Fatal("episode failure should retain the loaded detail")
+	}
+	fake.mu.Lock()
+	fake.episodeErr = nil
+	fake.episodes = []plugin.EpisodeItem{{ID: "e1", Token: "e1", Number: 1, Title: "重试后第一集"}}
+	fake.mu.Unlock()
+	if !env.tt.HasText("重试") {
+		t.Fatalf("missing retry control: %q", env.tt.Texts())
+	}
+	env.tt.Click("重试")
+	env.wait(t, "episode retry", func() bool { return p.player.detailErr == "" && env.tt.HasText("重试后第一集") })
+}
+
+func TestPluginEmbyRexHeroPlayOpensPlayerDirectly(t *testing.T) {
+	env := newPluginTestEnv(t)
+	fake := newFakeEmbyDesktopPlugin()
+	fake.configured = true
+	fake.homeOverride = []plugin.FeedSection{{ID: "new", Type: "latest", Cards: []plugin.CatalogCard{
+		{ID: "hero", Title: "推荐测试影片", ContentKind: "movie", PosterURL: "http://127.0.0.1:1/poster.jpg", Playable: true},
+	}}}
+	fake.episodes = []plugin.EpisodeItem{{ID: "ep", Token: "token", Number: 1, Title: "正片"}}
+	fake.stream = plugin.ResolvedStream{StreamURL: "http://emby.local/direct.mp4", URLKind: "mp4"}
+	registerFakeEmbyDesktopAs(env.a, fake, "emby")
+	env.a.switchMode(pluginMode("emby"))
+	p := env.a.activePlugin()
+	env.wait(t, "hero play control", func() bool { return env.tt.HasText("▶  播放") })
+	env.tt.Click("▶  播放")
+	env.wait(t, "hero playback resolve", func() bool {
+		fake.mu.Lock()
+		defer fake.mu.Unlock()
+		return len(fake.resolveCalls) > 0
+	})
+	if p.player == nil || p.player.detailOnly || p.player.rexFromDetail {
+		t.Fatal("hero play did not enter direct playback")
+	}
+	if !env.a.pluginPopFor(p) || p.top() != nil {
+		t.Fatal("direct playback should return to the home root")
 	}
 }
 

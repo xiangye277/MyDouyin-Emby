@@ -237,6 +237,8 @@ final class MediaDetailViewController: UIViewController {
     private let metadataLabel = UILabel()
     private let primaryActionButton = UIButton(type: .system)
     private let collectButton = FrostedCircleActionButton()
+    private let laterButton = FrostedCircleActionButton()
+    private let subscribeButton = FrostedCircleActionButton()
     private let novelButton = FrostedCircleActionButton()
     private let downloadButton = FrostedCircleActionButton()
 
@@ -991,6 +993,8 @@ final class MediaDetailViewController: UIViewController {
         primaryActionButton.isHidden = isPost
 
         collectButton.addTarget(self, action: #selector(didTapCollect), for: .touchUpInside)
+        laterButton.addTarget(self, action: #selector(didTapLater), for: .touchUpInside)
+        subscribeButton.addTarget(self, action: #selector(didTapSubscribe), for: .touchUpInside)
 
         likeButton.isHidden = !offersLike
         likeButton.addTarget(self, action: #selector(didTapLike), for: .touchUpInside)
@@ -1014,6 +1018,8 @@ final class MediaDetailViewController: UIViewController {
         actionRow.addArrangedSubview(primaryActionButton)
         actionRow.addArrangedSubview(likeButton)
         actionRow.addArrangedSubview(collectButton)
+        actionRow.addArrangedSubview(laterButton)
+        actionRow.addArrangedSubview(subscribeButton)
         actionRow.addArrangedSubview(downloadButton)
         actionRow.addArrangedSubview(novelButton)
 
@@ -2038,6 +2044,14 @@ final class MediaDetailViewController: UIViewController {
         collectButton.accessibilityLabel = collected
             ? (isBookshelfMode ? "移出书架" : "取消追剧收藏")
             : (isBookshelfMode ? "加入书架" : "追剧收藏")
+        let inLater = store.watchlist.contains { $0.source == activeSeasonCard.source && $0.id == activeSeasonCard.id }
+        laterButton.isHidden = activeSeasonCard.source != .emby
+        laterButton.configure(symbolName: inLater ? "clock.fill" : "clock", tint: inLater ? UIColor(hex: 0xFFCA4B) : .white, highlightedBorder: inLater)
+        laterButton.accessibilityLabel = inLater ? "移出待看" : "加入待看"
+        let subscribed = store.subscriptions.contains { $0.source == activeSeasonCard.source && $0.id == activeSeasonCard.id }
+        subscribeButton.isHidden = activeSeasonCard.source != .emby
+        subscribeButton.configure(symbolName: subscribed ? "bell.fill" : "bell", tint: subscribed ? UIColor(hex: 0xFFCA4B) : .white, highlightedBorder: subscribed)
+        subscribeButton.accessibilityLabel = subscribed ? "取消订阅" : "订阅"
         refreshMoreMenu()
     }
 
@@ -2570,6 +2584,38 @@ final class MediaDetailViewController: UIViewController {
             do {
                 try await self.store.setCollectedRemotely(wanted, card: targetCard)
                 ToastPresenter.show(wanted ? "已加入\(actionWord)" : "已移出\(actionWord)", in: self)
+            } catch {
+                ToastPresenter.show("操作失败：\(error.localizedDescription)", in: self)
+            }
+            self.refreshCollectState()
+        }
+    }
+
+    @objc private func didTapLater() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        let target = activeSeasonCard
+        let saved = !store.watchlist.contains { $0.source == target.source && $0.id == target.id }
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                try await self.store.setWatchlist(target, saved: saved)
+                ToastPresenter.show(saved ? "已加入待看" : "已移出待看", in: self)
+            } catch {
+                ToastPresenter.show("操作失败：\(error.localizedDescription)", in: self)
+            }
+            self.refreshCollectState()
+        }
+    }
+
+    @objc private func didTapSubscribe() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        let target = activeSeasonCard
+        let saved = !store.subscriptions.contains { $0.source == target.source && $0.id == target.id }
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                try await self.store.setSubscription(target, saved: saved)
+                ToastPresenter.show(saved ? "已订阅" : "已取消订阅", in: self)
             } catch {
                 ToastPresenter.show("操作失败：\(error.localizedDescription)", in: self)
             }
