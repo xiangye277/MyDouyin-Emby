@@ -4,13 +4,13 @@
 
 | 项目 | 值 |
 | --- | --- |
-| 最近运行时间（UTC） | 2026-12-29T15:14:05Z |
+| 最近运行时间（UTC） | 2026-12-29T23:45:58Z |
 | 同步任务结果 | ✅ success |
 | 触发方式 | `schedule` |
-| 运行链接 | [Actions run](https://github.com/xiangye277/MyDouyin-Emby/actions/runs/52549510245) |
-| 本次运行前 main | `3fc0bfbe` |
-| 当前 main | `711778cd` |
-| 同步任务是否产生维护提交 | 是（当前 HEAD 711778cd） |
+| 运行链接 | [Actions run](https://github.com/xiangye277/MyDouyin-Emby/actions/runs/52639509745) |
+| 本次运行前 main | `435f3c56` |
+| 当前 main | `435f3c56` |
+| 同步任务是否产生维护提交 | 否（main 未变化） |
 | 已记录上游 main | `17f22a20` |
 | 已记录插件版本 | `0.1.7` |
 | 自动记录文件 | [UPSTREAM_EMBY_LOG.md](UPSTREAM_EMBY_LOG.md) |
