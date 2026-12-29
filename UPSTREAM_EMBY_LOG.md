@@ -1,15 +1,15 @@
 # MyEmby 上游自动记录
 
 > 本文件由 `.github/scripts/update_emby_records.mjs` 自动生成，请勿手工编辑；人工整理的说明、完整索引与维护记录见 [EMBY_CHANGELOG.md](EMBY_CHANGELOG.md)。
-> 上游仓库：[margbug01/MyDouyin](https://github.com/margbug01/MyDouyin)；数据基于上游 `main` 提交 [`fb5b1c06`](https://github.com/margbug01/MyDouyin/commit/fb5b1c0695d5b051df839b227dd9b09c5a7b5b7e)（2026-12-28），插件目录 `internal/plugin/builtin/emby/`。
+> 上游仓库：[margbug01/MyDouyin](https://github.com/margbug01/MyDouyin)；数据基于上游 `main` 提交 [`abd25299`](https://github.com/margbug01/MyDouyin/commit/abd252993fd1da80189d7e82f0f6a8bef158a659)（2026-12-28），插件目录 `internal/plugin/builtin/emby/`。
 
 ## 当前状态
 
 | 项目 | 值 |
 | --- | --- |
-| 上游 `main` | [`fb5b1c06`](https://github.com/margbug01/MyDouyin/commit/fb5b1c0695d5b051df839b227dd9b09c5a7b5b7e) |
-| 上游 `main` 提交时间（UTC） | 2026-12-28T14:16:22Z |
-| 上游 `main` 最新提交 | fix(douyin): tell Douyin only what was watched, once a play (#1713) |
+| 上游 `main` | [`abd25299`](https://github.com/margbug01/MyDouyin/commit/abd252993fd1da80189d7e82f0f6a8bef158a659) |
+| 上游 `main` 提交时间（UTC） | 2026-12-28T17:55:39Z |
+| 上游 `main` 最新提交 | chore(release): sign the release index |
 | 当前插件版本 | `0.1.6` |
 | 插件目录 | `internal/plugin/builtin/emby/` |
 
@@ -67,7 +67,7 @@
 | 编号 | 类型 | 状态 | 作者 | 标题 | 最近更新 |
 | --- | --- | --- | --- | --- | --- |
 | [#1641](https://github.com/margbug01/MyDouyin/pull/1641) | PR | closed | xiangye277 | fix(emby): 兼容 CLIENT_BLOCKED 服务器回退到允许的客户端名 | 2026-12-28 |
-| [#1441](https://github.com/margbug01/MyDouyin/issues/1441) | Issue | open | shineben | [Bug] MyTV/Emby 内置播放器播放 HEVC 10-bit 长视频卡死：本地桥接发出近 1GB Range，续播点停滞 20s 无画面（外部播放器正常） | 2026-12-28 |
+| [#1441](https://github.com/margbug01/MyDouyin/issues/1441) | Issue | open | shineben | [Bug] MyTV/Emby 内置播放器播放 HEVC 10-bit 长视频卡死：本地桥接发出近 1GB Range，续播点停滞 20s 无画面（外部播放器正常） | 2026-12-29 |
 | [#1371](https://github.com/margbug01/MyDouyin/issues/1371) | Issue | closed | mildthirteen-art | [功能建议] 补齐 NAS 伴侣对插件配置（Emby/漫源等）的 WebUI 管理，并支持桌面端向伴侣推送/双向同步 | 2026-12-24 |
 | [#1370](https://github.com/margbug01/MyDouyin/pull/1370) | PR | merged (2026-12-23) | smysle | fix(media): remux MKV integer PCM tracks to lossless verbatim FLAC in fMP4 | 2026-12-23 |
 | [#1363](https://github.com/margbug01/MyDouyin/pull/1363) | PR | closed | chnanan007 | fix(app): honor default subtitle language and fall back to embedded subtitles | 2026-12-22 |
