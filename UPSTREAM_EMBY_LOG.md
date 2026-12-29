@@ -1,16 +1,16 @@
 # MyEmby 上游自动记录
 
 > 本文件由 `.github/scripts/update_emby_records.mjs` 自动生成，请勿手工编辑；人工整理的说明、完整索引与维护记录见 [EMBY_CHANGELOG.md](EMBY_CHANGELOG.md)。
-> 上游仓库：[margbug01/MyDouyin](https://github.com/margbug01/MyDouyin)；数据基于上游 `main` 提交 [`abd25299`](https://github.com/margbug01/MyDouyin/commit/abd252993fd1da80189d7e82f0f6a8bef158a659)（2026-12-28），插件目录 `internal/plugin/builtin/emby/`。
+> 上游仓库：[margbug01/MyDouyin](https://github.com/margbug01/MyDouyin)；数据基于上游 `main` 提交 [`17f22a20`](https://github.com/margbug01/MyDouyin/commit/17f22a205c42cf8c1b3d8ec807990601863606d4)（2026-12-29），插件目录 `internal/plugin/builtin/emby/`。
 
 ## 当前状态
 
 | 项目 | 值 |
 | --- | --- |
-| 上游 `main` | [`abd25299`](https://github.com/margbug01/MyDouyin/commit/abd252993fd1da80189d7e82f0f6a8bef158a659) |
-| 上游 `main` 提交时间（UTC） | 2026-12-28T17:55:39Z |
+| 上游 `main` | [`17f22a20`](https://github.com/margbug01/MyDouyin/commit/17f22a205c42cf8c1b3d8ec807990601863606d4) |
+| 上游 `main` 提交时间（UTC） | 2026-12-29T14:52:56Z |
 | 上游 `main` 最新提交 | chore(release): sign the release index |
-| 当前插件版本 | `0.1.6` |
+| 当前插件版本 | `0.1.7` |
 | 插件目录 | `internal/plugin/builtin/emby/` |
 
 ## 一、插件版本历史（自动）
@@ -24,10 +24,11 @@
 | `0.1.4` | 2026-12-24 | [`fbef0cf6`](https://github.com/margbug01/MyDouyin/commit/fbef0cf6e92af91f774e3fb178ff9c421d497133) | fix(emby,jellyfin): keep saved passwords to their server, and make 720p 720p | — |
 | `0.1.5` | 2026-12-25 | [`b40c6026`](https://github.com/margbug01/MyDouyin/commit/b40c60262ebb13c74ad2ebc416b9589e72c9bc69) | assets(plugin): unify porcelain icons, strip opaque corners, and add icon gates | — |
 | `0.1.6` | 2026-12-28 | [`ddc5a5f3`](https://github.com/margbug01/MyDouyin/commit/ddc5a5f34c5f7f29248028139b6bb62ca22e11e8) | fix(emby): 新增默认关闭的「兼容客户端名」开关 (#1641) | [#1641](https://github.com/margbug01/MyDouyin/issues/1641) |
+| `0.1.7` | 2026-12-29 | [`dda7ca22`](https://github.com/margbug01/MyDouyin/commit/dda7ca22dfccf626fe83e6376310579c6cde853c) | fix(plugin): connect to a media server that omits its intermediate certificate on phones (#1772) | [#1772](https://github.com/margbug01/MyDouyin/issues/1772) |
 
 ## 二、上游主线提交（修改插件目录，自动）
 
-共 13 个提交。
+共 14 个提交。
 
 | 日期（UTC） | 提交 | 作者 | 提交后版本 | 摘要 | 关联引用 |
 | --- | --- | --- | --- | --- | --- |
@@ -44,6 +45,7 @@
 | 2026-12-24 | [`fbef0cf6`](https://github.com/margbug01/MyDouyin/commit/fbef0cf6e92af91f774e3fb178ff9c421d497133) | marg | `0.1.4` | fix(emby,jellyfin): keep saved passwords to their server, and make 720p 720p | — |
 | 2026-12-25 | [`b40c6026`](https://github.com/margbug01/MyDouyin/commit/b40c60262ebb13c74ad2ebc416b9589e72c9bc69) | marg | `0.1.5` | assets(plugin): unify porcelain icons, strip opaque corners, and add icon gates | — |
 | 2026-12-28 | [`ddc5a5f3`](https://github.com/margbug01/MyDouyin/commit/ddc5a5f34c5f7f29248028139b6bb62ca22e11e8) | marg | `0.1.6` | fix(emby): 新增默认关闭的「兼容客户端名」开关 (#1641) | [#1641](https://github.com/margbug01/MyDouyin/issues/1641) |
+| 2026-12-29 | [`dda7ca22`](https://github.com/margbug01/MyDouyin/commit/dda7ca22dfccf626fe83e6376310579c6cde853c) | marg | `0.1.7` | fix(plugin): connect to a media server that omits its intermediate certificate on phones (#1772) | [#1772](https://github.com/margbug01/MyDouyin/issues/1772) |
 
 ## 三、插件目录外的 Emby 关键词命中提交（自动）
 
@@ -87,6 +89,7 @@
 
 | 上游版本段落 | 命中内容 |
 | --- | --- |
+| `mobile-0.4.23` | - **Android TV 遥控器交互统一与手势/刷新修复（Android & Android TV）** 统一 Android TV 短视频与长视频遥控器交互：左右键快进/快退（步长可设）、底部精简信息栏与操作面板、信息栏显示发布时间与 IP 属地、缓冲不再反复弹出已隐藏的信息栏（#736、#1792、#1796、#1797）；在当前频道再按 OK 即可刷新，抖音和聚合直播新增「刷新」按钮（#1795）。修复手机短视频从「弹/锁/横屏」或右侧按钮起滑无法切视频（#1783）；从直播间返回「关注直播」自动刷新列表（#1774）；App 推荐载入失败时… |
 | `0.3.42` | - **Windows 听书免 PowerShell、MKV 音轨兼容与抖音 / B 站 / 红果 / 漫画修复** Windows 番茄系统离线听书改为进程内原生 SAPI 5 COM 直接合成到内存流，彻底移除隐藏 Base64 PowerShell 子进程与临时文件，避免触发安全软件误杀及主程序卡死（#1729）。Windows 11（24H2+）缺失系统杜比解码器时，MKV 不再整片报 `0xc00d5212`，改为自动选用下一条可播音轨或在仅剩不可解音轨时明确提示外部播放器（#1703）。抖音原声入口移至作者名行右侧不再单独占行挡字幕（#17… |
 | `mobile-0.4.21` | - **Android 内置多格式音频软解、封面加载修复与 SideStore 源（Android & iOS）** Android 与 TV 新增内置 LGPL 版 FFmpeg 8.1.4 音频解码器，在系统解码器之后兜底软解 MKV 等片源的 AC-3、E-AC-3、DTS、TrueHD、FLAC 音轨并折算立体声，解决老盒子播 1080P MKV 有画无声，诊断信息新增「音轨」一行；iOS 遇到不支持的音轨时改为明确说明声音格式（#1703）。修复部分 Android 14 TV 因系统离线误判或磁盘缓存只读导致全站封面空白的问题，并在「设置 … |
 | `0.3.37` | - **新增官方 Jellyfin 与 Reddit 插件、知乎与 X（推特）Liquid Glass 焕新** 新增官方 **Jellyfin（MyJellyfin）** 与 **Reddit** 插件（支持 Liquid Glass 时间线视图），修复 Emby / Jellyfin 多服务器密码隔离与 720P 档位匹配。**知乎**升级 Liquid Glass 面板与底栏、去除重复推荐并支持原地展开回复；**X（推特）**按 x.com 样式展示回复、新增 Liquid Glass 紧凑双栏展开与悬浮栏滚轮透传，修复访客主页与图片加载及译文位… |

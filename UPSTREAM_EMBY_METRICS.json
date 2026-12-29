@@ -1,12 +1,12 @@
 {
   "schema": 1,
-  "plugin_version": "0.1.6",
-  "upstream_main": "abd25299",
-  "upstream_date": "2026-12-28",
-  "version_releases": 7,
-  "plugin_commits": 13,
+  "plugin_version": "0.1.7",
+  "upstream_main": "17f22a20",
+  "upstream_date": "2026-12-29",
+  "version_releases": 8,
+  "plugin_commits": 14,
   "related_commits": 8,
   "related_prs": 6,
   "related_issues": 8,
-  "changelog_hits": 9
+  "changelog_hits": 10
 }
