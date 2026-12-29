@@ -107,7 +107,9 @@ import dev.margbug.mydouyin.tv.core.turnsForOneVideo
 import dev.margbug.mydouyin.tv.core.isDynamicPostCard
 import dev.margbug.mydouyin.tv.core.isUserCard
 import dev.margbug.mydouyin.tv.core.photoCount
+import dev.margbug.mydouyin.tv.image.canSavePost
 import dev.margbug.mydouyin.tv.image.downloadCover
+import dev.margbug.mydouyin.tv.image.savePost
 import dev.margbug.mydouyin.tv.player.AudioLaneKind
 import dev.margbug.mydouyin.tv.player.DanmakuLayer
 import dev.margbug.mydouyin.tv.player.FeedPoolEntry
@@ -531,7 +533,7 @@ private fun ShortFeedContent(vm: AppViewModel, host: ShortFeedHost, slots: Short
         slots.stage(coverUrl, stageOffset, !clean, layout)
         WarmFrame(pool, vm, stageOffset)
         EpisodeLoadingCover(vm, coverUrl, slid = page?.key != null && page.key == slide.slidIn, stageOffset)
-        if (slides != null && !pb.switching) PhotoStage(session!!.photos, slides, stageOffset)
+        if (slides != null && !pb.switching) PhotoStage(session!!.photos, slides, vm.client, pb.isPlaying, stageOffset)
 
         // Landscape playback hides the status bar, so pulling the shade down from the top edge reaches the
         // stage; a swipe that starts in the top bar band never steps the feed (#882).
@@ -1088,6 +1090,7 @@ private fun ShortBottomChrome(
                         if (session.danmaku.supported && mode != ShortCellMode.LIVE) {
                             DanmakuToggle(vm.settings.danmakuEnabled) { vm.updateSettings { it.copy(danmakuEnabled = !it.danmakuEnabled) } }
                         }
+                        if (slides != null && session.photos.getOrNull(slides.pager.currentPage)?.isLive == true) LivePhotoBadge()
                         LockKey(onLock)
                         if (turn != null) TurnPills(turn, vm.playback)
                     }
@@ -1620,6 +1623,7 @@ private fun moreActions(
     captionHidden = !vm.phoneOverlay.appearance.captionShown,
     onCaptionHidden = { hidden -> vm.phoneOverlay.updateAppearance { it.copy(captionShown = !hidden) } },
     onDownload = if (session.isLive || session.photos.isNotEmpty()) null else ({ enqueueDownload(vm, session, card) }),
+    onSave = if (canSavePost(session)) ({ vm.savePost(session) }) else null,
     onDownloadCover = vm.sessionCoverUrl(session).takeIf { it.isNotBlank() }?.let { url -> { vm.downloadCover(url) } },
     onShare = if (session.source == Mode.DOUYIN) onDouyinShare else ({ share(context, session, card) }),
     onRefresh = if (canDislike(session)) ({ vm.refreshDouyinRecommend() }) else null,

@@ -2282,6 +2282,18 @@ func (a *app) settingsDialog(c *ui.Context) {
 								a.resetKeys()
 							}
 						}
+						starBtn := ui.ButtonBase(c.Key("settings-github-star")).Row().Height(30).PaddingX(11).Gap(5).Radius(15).
+							AlignItems(ui.Center).FocusRing(false).Label(tl("去点 Star")).Tooltip(tl("喜欢 MyDouyin 的话，去 GitHub 点个 Star 支持一下吧"))
+						starBg := starColor.Alpha(onOff(starBtn.Hovered() || starBtn.FocusVisible(), float32(0.24), 0.14))
+						starBtn.Background(starBg).Border(1, starColor.Alpha(0.42))
+						starBtn.Children(func() {
+							ui.Icon(c, iconGitHub).Size(14, 14).TextColor(pal.strong)
+							ui.Text(c, "Star").FontSize(12.5).FontWeight(600).TextColor(pal.strong).SingleLine()
+							ui.Icon(c, iconStar).Size(13, 13).TextColor(starColor)
+						})
+						if starBtn.Clicked() {
+							a.openInBrowser(githubRepoURL)
+						}
 						if iconButton(c.Key("close"), iconClose, 16, pal.muted, "关闭设置").Clicked() {
 							a.settingsOpen = false
 						}
@@ -4736,12 +4748,17 @@ func (a *app) updateRows(c *ui.Context, row func(string, string, func())) {
 					a.openFeedbackIssue()
 				}
 				if ui.Button(c.Key("github-home"), tl("GitHub 主页")).Clicked() {
-					a.openInBrowser("https://github.com/margbug01/MyDouyin")
+					a.openInBrowser(githubRepoURL)
 				}
 			})
 		})
 		row("赞助开发", "MyDouyin 免费开源，喜欢的话可以在爱发电支持开发", func() {
-			if ui.Button(c.Key("sponsor"), tl("爱发电")).Clicked() {
+			b := ui.Button(c.Key("sponsor"), "").Label(tl("爱发电"))
+			b.Children(func() {
+				ui.Image(c, iconAfdian).Size(16, 16)
+				ui.Text(c, tl("爱发电"))
+			})
+			if b.Clicked() {
 				a.openInBrowser(sponsorURL)
 			}
 		})

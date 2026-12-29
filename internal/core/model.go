@@ -435,6 +435,10 @@ type SessionPhoto struct {
 	URL    string `json:"url"`
 	Width  int    `json:"width"`
 	Height int    `json:"height"`
+	// LiveURL is a 实况 picture's clip, a silent MP4 of LiveMs, for as long
+	// as the session lives; "" for a picture that is still (#1761).
+	LiveURL string `json:"liveUrl,omitempty"`
+	LiveMs  int    `json:"liveMs,omitempty"`
 }
 
 // DramaInfo is a drama's place among its seasons, SeasonCount 0 for one of

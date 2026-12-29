@@ -303,9 +303,12 @@ func (a *app) pluginBoardPicker(c *ui.Context, p *pluginApp, key, workID string,
 // Browsing as one does on the site: Esc, ✕ or a press beside the card goes
 // back to the notes; ↑/↓ and the ︿/﹀ buttons step to the note before or after
 // in the list it was opened from, as does the wheel past an image note's
-// pictures. g is the image note, nil for a video.
-func (a *app) pluginNoteLayout(c *ui.Context, p *pluginApp, key string, card plugin.CatalogCard, detail *plugin.WorkDetail, cm *pluginComments, g *pluginGallery, media func()) {
+// pictures. g is the image note, nil for a video. drawer is whether a
+// video's text shows, what its 收起栏 turns (#1767); nil for the image note,
+// which has no such button.
+func (a *app) pluginNoteLayout(c *ui.Context, p *pluginApp, key string, card plugin.CatalogCard, detail *plugin.WorkDetail, cm *pluginComments, g *pluginGallery, drawer *bool, media func()) {
 	dark := g == nil
+	closed := drawer != nil && !*drawer
 	winW, _ := a.roomSize(c)
 	width := winW - a.pageLeft() - 48
 	panelW := min(float32(pluginNotePanelW), max(320, width*0.36))
@@ -358,7 +361,7 @@ func (a *app) pluginNoteLayout(c *ui.Context, p *pluginApp, key string, card plu
 						a.pluginPopFor(p)
 					}
 				})
-				if prev == nil && next == nil {
+				if prev == nil && next == nil && !closed {
 					return
 				}
 				ui.Column(c).Absolute().Top(16).Right(16).Gap(10).Children(func() {
@@ -368,11 +371,19 @@ func (a *app) pluginNoteLayout(c *ui.Context, p *pluginApp, key string, card plu
 					if next != nil && iconBtn("-next", iconChevronDown, "下一篇") {
 						a.pluginNoteStep(p, card.ID, 1)
 					}
+					// A narrow bar has no room for 展开栏.
+					if closed && iconBtn("-open-sidebar", iconCommentLine, "展开侧栏") {
+						*drawer = true
+					}
 				})
 			})
 		}
 		ui.Row(c.Key(key+"-card")).Grow(1).MinWidth(0).Radius(20).Clip().AlignItems(ui.Stretch).
 			Border(1, pal.cardBorder).ZIndex(1).Children(func() { // over the press-beside area
+			if closed {
+				stage()
+				return
+			}
 			if width < pluginNarrowW {
 				a.belowSplit(c, key+"-below", pluginNoteStageMinH, stage, func() {
 					a.pluginNotePanel(c, p, key+"-panel", card, detail, cm, 0)

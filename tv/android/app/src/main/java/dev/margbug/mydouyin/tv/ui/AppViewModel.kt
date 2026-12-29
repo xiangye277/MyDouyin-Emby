@@ -2217,6 +2217,8 @@ class AppViewModel internal constructor(
             postJob?.cancel()
             dynamicPost = null
         }
+        // Left up after its sheet, a 抖音 login kept every like and comment waiting for it (#1762).
+        if (prev.holdsLogin && !t.state.holdsLogin) endLogin()
         if (prev is RemoteState.Modal &&
             (prev.kind == ModalKind.CONTEXT_MENU || prev.kind == ModalKind.DYNAMIC_POST) &&
             t.state == RemoteState.BrowseContent && restoreFocusKey == null
@@ -6745,10 +6747,16 @@ class AppViewModel internal constructor(
         else -> status
     }
 
-    fun closeLogin() {
+    private val RemoteState.holdsLogin: Boolean get() = this is RemoteState.Modal && (kind == ModalKind.LOGIN || returnTo.holdsLogin)
+
+    private fun endLogin() {
         loginJob?.cancel()
         login = null
         addingAccount = null
+    }
+
+    fun closeLogin() {
+        endLogin()
         if ((remote as? RemoteState.Modal)?.kind == ModalKind.LOGIN) intent(UiIntent.CloseModal)
     }
 

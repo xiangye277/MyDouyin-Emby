@@ -1238,7 +1238,9 @@
       {
         "url": "http://127.0.0.1:43210/api/v1/image?source=douyin\u0026url=p1",
         "width": 1080,
-        "height": 1440
+        "height": 1440,
+        "liveUrl": "http://127.0.0.1:43211/clip.mp4",
+        "liveMs": 2800
       }
     ]
   },

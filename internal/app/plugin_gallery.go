@@ -120,7 +120,7 @@ func (a *app) pluginGalleryView(c *ui.Context, p *pluginApp, pg *pluginPage) {
 			}
 			cm = g.comments
 		}
-		a.pluginNoteLayout(c, p, prefix+"-note", g.card, g.detail, cm, g, func() {
+		a.pluginNoteLayout(c, p, prefix+"-note", g.card, g.detail, cm, g, nil, func() {
 			switch {
 			case g.err != "":
 				a.pluginErrorBanner(c, prefix, g.err, func() { a.pluginLoadGallery(p, pg) })

@@ -101,6 +101,7 @@ class ContractJsonTest {
         assertEquals(ErrorAction.LOGIN, feed.itemsError?.action)
         val photo = fixture("playSession", PlaySession.serializer()).photos.single()
         assertEquals(1080 to 1440, photo.width to photo.height)
+        assertEquals("http://127.0.0.1:43211/clip.mp4" to 2800L, photo.liveUrl to photo.liveMs)
 
         val detail = fixture("detail", Detail.serializer())
         assertEquals("BV1xx411c7mD", detail.card!!.id)

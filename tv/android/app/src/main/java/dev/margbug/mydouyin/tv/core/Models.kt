@@ -606,9 +606,14 @@ data class PlaySession(
         }
 }
 
-/** One picture of a 图文 post, its size 0 where unknown (internal/core SessionPhoto). */
+/**
+ * One picture of a 图文 post, its size 0 where unknown (internal/core SessionPhoto). [liveUrl] is a 实况 picture's
+ * clip, a silent MP4 of [liveMs] while the session lives; "" for a still one (#1761).
+ */
 @Serializable
-data class SessionPhoto(val url: String, val width: Int = 0, val height: Int = 0)
+data class SessionPhoto(val url: String, val width: Int = 0, val height: Int = 0, val liveUrl: String = "", val liveMs: Long = 0) {
+    val isLive: Boolean get() = liveUrl.isNotEmpty()
+}
 
 /** A drama's place among its seasons, [seasonCount] 0 for a single season, and its score (internal/core DramaInfo). */
 @Serializable

@@ -4,14 +4,18 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -166,7 +170,10 @@ class LandscapeDanmaku1458Test {
         // 弹幕位置 is in the player's own sheet, not in 设置 alone (#1744).
         compose.onNodeWithContentDescription("分享和更多").performClick()
         settle()
-        compose.onNodeWithText("顶部").performScrollTo().performClick()
+        // performScrollTo waits for good on a clock driven by hand.
+        compose.onNode(hasScrollAction() and hasAnyDescendant(hasText("顶部"))).performSemanticsAction(SemanticsActions.ScrollBy) { it(0f, 1_000f) }
+        repeat(4) { settle() } // a tap while it still moves only stops it
+        compose.onNodeWithText("顶部").performClick()
         settle()
         assertTrue(vm.settings.danmakuBehindHeader)
         assertLayer(top = 0f, height = 844f * 0.35f)

@@ -601,6 +601,8 @@ internal class ShortMoreActions(
     val captionHidden: Boolean,
     val onCaptionHidden: (Boolean) -> Unit,
     val onDownload: (() -> Unit)?,
+    /** Saves a 抖音 post to the album (#1761). */
+    val onSave: (() -> Unit)?,
     val onDownloadCover: (() -> Unit)?,
     val onShare: () -> Unit,
     val onRefresh: (() -> Unit)?,
@@ -640,6 +642,10 @@ internal fun PhoneShortMoreSheet(
             SheetActionItem(PhoneIcons.Share, "分享", actions.onShare),
             if (session.photos.isEmpty()) SheetActionItem(PhoneIcons.Tv, "投屏", actions.onCast) else null,
             actions.onDownload?.let { SheetActionItem(PhoneIcons.Download, "离线下载", it) },
+            actions.onSave?.let {
+                val what = if (session.photos.isEmpty()) "视频" else if (session.photos.any { p -> p.isLive }) "实况" else "图片"
+                SheetActionItem(PhoneIcons.Download, "保存$what", it)
+            },
             actions.onDownloadCover?.let { SheetActionItem(PhoneIcons.Download, "下载封面", it) },
             SheetActionItem(PhoneIcons.EyeOff, if (clean) "退出清屏" else "清屏", actions.onToggleClean),
             SheetActionItem(PhoneIcons.Lock, "锁屏", actions.onLock),
