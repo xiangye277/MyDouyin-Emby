@@ -90,6 +90,9 @@ func (a *app) ytTopBar(c *ui.Context, y *ytApp) {
 				if iconButton(c.Key("yt-back"), iconBack, 18, pal.muted, "返回").Clicked() {
 					a.ytPop()
 				}
+				if top.kind == ytPagePlayer && iconButton(c.Key("yt-exit"), iconClose, 16, pal.muted, "退出播放").Clicked() {
+					a.ytExitPlayer()
+				}
 				if top.kind != ytPagePlayer {
 					ui.Text(c, tl(top.title)).FontSize(15).FontWeight(boldWeight(600)).TextColor(pal.text).SingleLine().Shrink(1).MinWidth(0).MaxWidth(240)
 				}
@@ -240,6 +243,9 @@ func (a *app) ytHomeView(c *ui.Context, y *ytApp) {
 				a.ytOpenLogin()
 			}
 		}
+		if homeRefreshPill(c, "yt-home-refresh", "刷新", y.home.loading && len(y.home.items) == 0).Clicked() {
+			a.ytRefreshKey()
+		}
 	})
 
 	l := y.home
@@ -257,11 +263,11 @@ func (a *app) ytHomeView(c *ui.Context, y *ytApp) {
 	// Keep the Shorts and 直播 shelves rich on the first screen: mixed home
 	// pages are mostly videos, so pull a few extra pages when Shorts are scarce
 	// (bounded, stops at once there are enough items or the feed runs out).
-	if l.loaded && !l.loading && l.hasMore && l.err == "" && y.homeFillPages < 8 && (len(shorts) < cols || len(normal) < cols*2) {
+	if l.loaded && !l.loading && l.hasMore && l.err == "" && y.homeFillPages < 8 && (len(shorts) < cols && !y.prefs.HideShorts || len(normal) < cols*2) {
 		y.homeFillPages++
 		a.ytLoadHome(false)
 	}
-	if y.homeLive != nil && y.homeLive.loaded && !y.homeLive.loading && y.homeLive.hasMore && y.homeLive.err == "" &&
+	if !y.prefs.HideLive && y.homeLive != nil && y.homeLive.loaded && !y.homeLive.loading && y.homeLive.hasMore && y.homeLive.err == "" &&
 		y.homeLiveFillPages < 3 && len(live) < 10 {
 		y.homeLiveFillPages++
 		a.ytLoadHomeLive(false)
@@ -295,7 +301,7 @@ func (a *app) ytHomeView(c *ui.Context, y *ytApp) {
 		add(homeRow{kind: rowHead, sec: "shorts"}, "head-shorts")
 		add(homeRow{kind: rowStrip, sec: "shorts"}, "strip-shorts")
 	}
-	if len(live) > 0 {
+	if len(live) > 0 && !y.prefs.HideLive {
 		add(homeRow{kind: rowHead, sec: "live"}, "head-live")
 		add(homeRow{kind: rowStrip, sec: "live"}, "strip-live")
 	}
@@ -427,12 +433,19 @@ func (a *app) ytShelfStrip(c *ui.Context, y *ytApp, key string, items []yt.Video
 			TrackScroll(st).HandleInput(onWheel).
 			ScrollbarStyle(ytShelfScrollbarStyle()).Scrollbars(true).KeepScrollbars(true).
 			Padding(2, 0, barGutter, 0).Gap(20).AlignItems(ui.Start).Children(func() {
-			for _, v := range items {
+			for i, v := range items {
 				isShortCover := shortsCover && v.IsShort && !v.IsLive
-				a.ytShelfCard(c.Key("card:"+v.CardKey()), y, v, cardW, isShortCover)
+				a.ytShelfCard(c.Key("card:"+v.CardKey()), y, v, cardW, isShortCover, ytShelfNear(st, i, cardW, stripW))
 			}
 		})
 	})
+}
+
+// ytShelfNear tells whether card i of a shelf shows, or is the next to: a
+// shelf builds all its cards, and a channel's can be a hundred.
+func ytShelfNear(st *ui.ScrollState, i int, cardW, stripW float32) bool {
+	x := float32(i)*(cardW+20) - st.X
+	return x > -2*(cardW+20) && x < stripW+cardW+20
 }
 
 type ytStripWheelState struct {
@@ -551,8 +564,9 @@ func (a *app) ytHomeShelfHeader(c *ui.Context, sec string, inset float32) {
 // ytShelfCard is one fixed-width card in a horizontal shelf with a 16:9 cover,
 // two-line title and one meta line. Portrait (Shorts) sources render whole on
 // a soft blurred backdrop of the same frame, so there are no black bars and
-// nothing is cropped off the top or bottom.
-func (a *app) ytShelfCard(c *ui.Context, y *ytApp, v yt.Video, w float32, portrait bool) {
+// nothing is cropped off the top or bottom. The cover is asked for only near
+// where the shelf shows.
+func (a *app) ytShelfCard(c *ui.Context, y *ytApp, v yt.Video, w float32, portrait, near bool) {
 	h := w * 9 / 16
 	wrap := ui.Column(c).Width(w).Shrink(0).AlignItems(ui.Stretch).Gap(4)
 	wrap.Children(func() {
@@ -564,7 +578,7 @@ func (a *app) ytShelfCard(c *ui.Context, y *ytApp, v yt.Video, w float32, portra
 		a.browserYTCardMenu(mainBtn, y, v, openInTab)
 		mainBtn.Children(func() {
 			ui.Box(c).Width(w).Height(h).Radius(8).Clip().Background(pal.well).Children(func() {
-				if y.img != nil && v.Cover != "" {
+				if near && y.img != nil && v.Cover != "" {
 					if bmp := y.img.getSized(v.Cover, coverEdge); bmp != nil {
 						if portrait {
 							ui.Box(c).Absolute().Top(0).Left(0).Right(0).Bottom(0).Clip().Children(func() {
@@ -694,7 +708,10 @@ func (a *app) ytSubsView(c *ui.Context, y *ytApp) {
 	}
 	a.registerBackToTopList(&l.list)
 	ui.List(c.Key("yt-subs-creators"), &l.list, totalRows, func(row int) {
-		if row >= totalRows-3 && l.hasMore && !l.loading && l.err == "" && l.loaded {
+		// Older uploads mostly go to channels already here: the end asks by
+		// itself only while that brings channels, 加载更多 for the rest.
+		if row >= totalRows-3 && l.hasMore && !l.loading && l.err == "" && l.loaded && len(groups) > y.subsGroupsAsked {
+			y.subsGroupsAsked = len(groups)
 			a.ytLoadSubs(false)
 		}
 		if row < 0 || row >= totalRows {
@@ -707,6 +724,12 @@ func (a *app) ytSubsView(c *ui.Context, y *ytApp) {
 		ui.Column(c.Key("yt-subs-creators-foot")).FillWidth().Padding(8, inset, 28, inset).AlignItems(ui.Center).Children(func() {
 			if l.err != "" {
 				a.ytErrorBanner(c, "subs", l.err, func() { a.ytLoadSubs(true) })
+				return
+			}
+			if l.loaded && !l.loading && l.hasMore {
+				if biliTextButton(c, "yt-subs-more", "加载更多") {
+					a.ytLoadSubs(false)
+				}
 				return
 			}
 			text := ""
@@ -777,6 +800,8 @@ func ytGroupSubsByCreator(items []yt.Video, channels []yt.SubChannel) []ytSubsCr
 			key = "id:" + v.ChannelID
 		} else if v.Author != "" {
 			key = "author:" + v.Author
+		} else if v.IsShort { // together until FillOwners tells whose they are
+			key = "shorts"
 		} else {
 			key = "card:" + v.CardKey() + fmt.Sprintf(":%d", i)
 		}
@@ -787,7 +812,7 @@ func ytGroupSubsByCreator(items []yt.Video, channels []yt.SubChannel) []ytSubsCr
 				g.name = ytFirstNonEmpty(g.name, ch.Name)
 				g.avatar = ytFirstNonEmpty(g.avatar, ch.Avatar)
 			}
-			g.name = ytFirstNonEmpty(g.name, "频道")
+			g.name = ytFirstNonEmpty(g.name, onOff(v.IsShort, "Shorts", "频道"))
 			idx[key] = len(out)
 			j = len(out)
 			out = append(out, g)
@@ -832,8 +857,8 @@ func (a *app) ytSubsCreatorRow(c *ui.Context, y *ytApp, g ytSubsCreatorGroup, in
 			TrackScroll(st).HandleInput(onWheel).
 			ScrollbarStyle(ytShelfScrollbarStyle()).Scrollbars(true).KeepScrollbars(true).
 			Padding(2, 0, barGutter, 0).Gap(20).AlignItems(ui.Start).Children(func() {
-			for _, v := range g.videos {
-				a.ytShelfCard(c.Key("subv:"+v.CardKey()), y, v, cardW, v.IsShort && !v.IsLive)
+			for i, v := range g.videos {
+				a.ytShelfCard(c.Key("subv:"+v.CardKey()), y, v, cardW, v.IsShort && !v.IsLive, ytShelfNear(st, i, cardW, stripW))
 			}
 		})
 	})

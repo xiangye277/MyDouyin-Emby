@@ -607,6 +607,13 @@ final class BrowseViewController: UIViewController, SystemNavigationBarHiding {
 
     /// Fades a tab strip's edge where titles run on past it, so a cut title reads as "more this way".
     private func updateEdgeFade(_ strip: UICollectionView) {
+        let width = max(strip.bounds.width, 1)
+        let clippedLeft = strip.contentOffset.x > 1
+        let clippedRight = strip.contentOffset.x + width < strip.contentSize.width - 1
+        guard clippedLeft || clippedRight else {
+            strip.layer.mask = nil // a mask costs an offscreen pass
+            return
+        }
         let mask: CAGradientLayer
         if let existing = strip.layer.mask as? CAGradientLayer {
             mask = existing
@@ -616,10 +623,7 @@ final class BrowseViewController: UIViewController, SystemNavigationBarHiding {
             mask.endPoint = CGPoint(x: 1, y: 0.5)
             strip.layer.mask = mask
         }
-        let width = max(strip.bounds.width, 1)
         let fade = min(18 / width, 0.25)
-        let clippedLeft = strip.contentOffset.x > 1
-        let clippedRight = strip.contentOffset.x + width < strip.contentSize.width - 1
         let solid = UIColor.black.cgColor
         mask.colors = [clippedLeft ? UIColor.clear.cgColor : solid, solid, solid, clippedRight ? UIColor.clear.cgColor : solid]
         mask.locations = [0, NSNumber(value: fade), NSNumber(value: 1 - fade), 1]
@@ -5099,7 +5103,7 @@ private final class MultiLiveBannerControl: UIControl {
 private final class BrowseSourceRowCell: UICollectionViewCell {
     static let reuseId = "BrowseSourceRowCell"
 
-    private let cardContainer = UIView()
+    private let cardContainer = CardSurfaceView()
     private let iconBadge = UIView()
     private let iconView = UIImageView()
     private let titleLabel = UILabel()

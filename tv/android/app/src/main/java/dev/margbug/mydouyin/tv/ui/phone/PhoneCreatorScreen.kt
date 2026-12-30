@@ -743,7 +743,7 @@ private fun DouyinAvatar(p: CreatorPage, live: Boolean, onOpenLive: () -> Unit) 
 }
 
 @Composable
-private fun InlineStat(value: String, caption: String) {
+internal fun InlineStat(value: String, caption: String) {
     val tokens = MyDouyinColors.current
     Row {
         PhoneText(value, Modifier.alignByBaseline(), style = PhoneTypography.tabularMeta(17.5.sp, FontWeight.Bold), color = tokens.textPrimary, maxLines = 1)
@@ -752,7 +752,7 @@ private fun InlineStat(value: String, caption: String) {
 }
 
 @Composable
-private fun ExpandableBio(text: String, style: androidx.compose.ui.text.TextStyle, color: Color, expandLabel: String) {
+internal fun ExpandableBio(text: String, style: androidx.compose.ui.text.TextStyle, color: Color, expandLabel: String) {
     var expanded by remember(text) { mutableStateOf(false) }
     var overflow by remember(text) { mutableStateOf(false) }
     val tokens = MyDouyinColors.current
@@ -798,7 +798,7 @@ private fun DouyinWorksTab(count: String, status: String?) {
 }
 
 @Composable
-private fun DouyinWorkTile(card: MediaCard, playing: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
+internal fun DouyinWorkTile(card: MediaCard, playing: Boolean, onClick: () -> Unit, onLongClick: () -> Unit) {
     val tokens = MyDouyinColors.current
     val pinned = (card.extra["pinned"] as? JsonPrimitive)?.booleanOrNull == true
     val stat = creatorStatText(card.extra, "likes", "viewers")?.takeIf { it != "0" }

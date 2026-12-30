@@ -123,6 +123,7 @@ func (c *Core) routes() http.Handler {
 	mode("POST /api/v1/tvbox/sources/import", c.tvImportSources)
 	mode("DELETE /api/v1/tvbox/sources/{id}", c.tvRemoveSource)
 	mode("POST /api/v1/tvbox/sources/{id}/activate", c.tvActivate)
+	mode("POST /api/v1/tvbox/depots/activate", c.tvActivateDepot)
 	mode("GET /api/v1/tvbox/disk/list", c.tvDiskList)
 	mode("GET /api/v1/tvbox/live/groups", c.tvLiveGroups)
 	mode("GET /api/v1/fanqie/chapter", c.fqChapter)
@@ -175,6 +176,10 @@ func (c *Core) routes() http.Handler {
 	mode("POST /api/v1/douyin/share", c.dyShareToFriend)
 	mux.HandleFunc("GET /api/v1/douyin/dms/video/{id}", c.dyDMVideo)
 	mux.HandleFunc("GET /api/v1/douyin/dms/picture/{id}", c.dyDMPicture)
+	mode("GET /api/v1/modes/{mode}/me", c.getMe)
+	mode("POST /api/v1/modes/{mode}/me", c.editMe)
+	mode("GET /api/v1/modes/{mode}/privacy", c.getPrivacy)
+	mode("POST /api/v1/modes/{mode}/privacy", c.setPrivacy)
 	mode("GET /api/v1/auth/status", c.authStatus)
 	mode("POST /api/v1/auth/{mode}/qr/start", c.qrStart)
 	mode("GET /api/v1/auth/{mode}/qr/poll", c.qrPoll)
@@ -654,7 +659,8 @@ func (c *Core) search(r *http.Request) (any, error) {
 		return nil, errBadRequest("缺少搜索词")
 	}
 	mode := q.Get("mode")
-	targets := c.allModes()
+	hidden := c.env.settings.Get().HiddenModes
+	targets := slices.DeleteFunc(c.allModes(), func(m Mode) bool { return slices.Contains(hidden, m) })
 	singleMode := false
 	if mode != "" && mode != "all" {
 		m, ok := c.parseMode(mode)
@@ -1378,6 +1384,8 @@ func (c *Core) authStatus(r *http.Request) (any, error) {
 			defer wg.Done()
 			if a := c.signInMode(m); a != nil {
 				states[i] = a.Auth(ctx)
+			} else {
+				states[i] = c.signedOutState(m)
 			}
 		}(i, m)
 	}
@@ -1393,6 +1401,13 @@ func (c *Core) qrStart(r *http.Request) (any, error) {
 	_, a, err := c.pathMode(r)
 	if err != nil {
 		return nil, err
+	}
+	var body struct {
+		Site string `json:"site"` // one of the mode's QRLogins
+	}
+	_ = json.NewDecoder(io.LimitReader(r.Body, 1<<10)).Decode(&body)
+	if s, ok := a.(siteQRStarter); ok && body.Site != "" {
+		return s.QRStartSite(r.Context(), body.Site)
 	}
 	return a.QRStart(r.Context())
 }

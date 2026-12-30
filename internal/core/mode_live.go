@@ -94,6 +94,10 @@ type liveMode struct {
 	hotPages      *cursorPages[live.SearchRoom]
 	hotCtx        context.Context // the hot lists', which outlive the request that starts one
 	stopHot       context.CancelFunc
+
+	qrMu                          sync.Mutex
+	qr                            *liveQR
+	huyaLoginBase, douyuLoginBase string // "" is the platforms' own; tests point them elsewhere
 }
 
 func newLiveMode(e *env) (adapter, error) {

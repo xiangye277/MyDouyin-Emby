@@ -10,12 +10,14 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"log"
 	"net"
 	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -48,8 +50,8 @@ type MarketItem struct {
 	IconURL       string   `json:"iconUrl,omitempty"`
 	DownloadURL   string   `json:"downloadUrl"`
 	SHA256        string   `json:"sha256,omitempty"`
-	Official      bool     `json:"official,omitempty"`
-	IconPNG       []byte   `json:"-"`
+	Official bool   `json:"official,omitempty"`
+	IconPNG  []byte `json:"-"`
 	// Source is the user's subscription the item came from, "" for the
 	// official market. ReplacesOfficial marks one that takes the place of an
 	// official plugin of the same id.
@@ -530,8 +532,40 @@ func marketHTTPClient(client *http.Client) *http.Client {
 	return NewMarketHTTPClient("")
 }
 
+// foldPluginID is id as a case-insensitive file system tells plugin folders
+// apart: "Twitter" and "twitter." install over "twitter" on Windows.
+func foldPluginID(id string) string {
+	return strings.ToLower(strings.ToUpper(strings.TrimRight(strings.TrimSpace(id), " .")))
+}
+
+var seedMarketIDs = sync.OnceValue(func() map[string]bool {
+	ids := map[string]bool{}
+	for _, it := range SeedMarketItems() {
+		ids[foldPluginID(it.ID)] = true
+	}
+	return ids
+})
+
+// IsOfficialID reports whether id belongs to a plugin of the built-in official
+// catalog, which no other source may update.
+func IsOfficialID(id string) bool {
+	return seedMarketIDs()[foldPluginID(id)]
+}
+
+// testOfficialMarkets are the URLs given to StandInOfficialMarket.
+var testOfficialMarkets sync.Map
+
+// StandInOfficialMarket has FetchMarket take indexURL, when it is among its
+// extraSources, for the official index, which tests do not reach.
+func StandInOfficialMarket(tb testing.TB, indexURL string) {
+	testOfficialMarkets.Store(indexURL, true)
+	tb.Cleanup(func() { testOfficialMarkets.Delete(indexURL) })
+}
+
 // FetchMarket loads the official seed catalog and merges remote MarketIndex
-// entries from DefaultMarketURL and any user-configured extraSources.
+// entries from DefaultMarketURL and any user-configured extraSources. An
+// extra source only adds plugins: it cannot replace an official one, nor one
+// of a source before it, and its items are never Official.
 // SeedMarketItems are always returned so the UI renders even offline, while
 // failures on DefaultMarketURL or extraSources are returned to the caller so
 // explicit user refreshes can surface the reason instead of silently faking
@@ -540,6 +574,11 @@ func FetchMarket(ctx context.Context, client *http.Client, extraSources []string
 	defaultURL := DefaultMarketURL
 	if testing.Testing() {
 		defaultURL = ""
+		for _, src := range extraSources {
+			if _, ok := testOfficialMarkets.Load(src); ok {
+				defaultURL = src
+			}
+		}
 	}
 	return fetchMarketWithDefault(ctx, client, defaultURL, extraSources)
 }
@@ -548,27 +587,30 @@ func fetchMarketWithDefault(ctx context.Context, client *http.Client, defaultURL
 	hc := marketHTTPClient(client)
 	items := SeedMarketItems()
 	byID := make(map[string]int, len(items))
+	official := make(map[string]bool, len(items)) // by foldPluginID
 	for i, it := range items {
-		byID[it.ID] = i
+		key := foldPluginID(it.ID)
+		byID[key] = i
+		official[key] = true
 	}
 
-	merge := func(remote []MarketItem, source string) {
+	mergeOfficial := func(remote []MarketItem) {
 		for _, it := range remote {
 			it.ID = strings.TrimSpace(it.ID)
 			if it.ID == "" {
 				continue
 			}
-			if it.Source = source; source != "" {
-				it.Official = false // only the official market says so
-			}
-			if idx, exists := byID[it.ID]; exists {
+			it.Source = ""
+			it.ReplacesOfficial = false
+			key := foldPluginID(it.ID)
+			official[key] = true
+			if idx, exists := byID[key]; exists {
 				prev := items[idx]
-				official := prev.Official || prev.ReplacesOfficial
-				if official && strings.TrimSpace(prev.Version) != "" && strings.TrimSpace(it.Version) != "" &&
+				it.Official = it.Official || prev.Official
+				if prev.Official && strings.TrimSpace(prev.Version) != "" && strings.TrimSpace(it.Version) != "" &&
 					CompareVersions(prev.Version, it.Version) > 0 {
 					continue
 				}
-				it.ReplacesOfficial = source != "" && official
 				if len(it.IconPNG) == 0 {
 					it.IconPNG = prev.IconPNG
 				}
@@ -583,16 +625,64 @@ func fetchMarketWithDefault(ctx context.Context, client *http.Client, defaultURL
 				}
 				items[idx] = it
 			} else {
-				byID[it.ID] = len(items)
+				byID[key] = len(items)
 				items = append(items, it)
 			}
+		}
+	}
+
+	thirdParty := map[string]bool{} // by foldPluginID
+	mergeExtra := func(src string, remote []MarketItem) {
+		for _, it := range remote {
+			it.ID = strings.TrimSpace(it.ID)
+			key := foldPluginID(it.ID)
+			if key == "" || thirdParty[key] {
+				continue
+			}
+			thirdParty[key] = true
+			it.Official = false
+			it.Source = src
+			if official[key] {
+				it.ReplacesOfficial = true
+				host := ""
+				if u, err := url.Parse(src); err == nil {
+					host = u.Host
+				}
+				log.Printf("plugin market: %q from %s shadows an official plugin ID (marked replacesOfficial)", it.ID, host)
+				if idx, exists := byID[key]; exists {
+					prev := items[idx]
+					if strings.TrimSpace(prev.Version) != "" && strings.TrimSpace(it.Version) != "" &&
+						CompareVersions(prev.Version, it.Version) > 0 {
+						continue
+					}
+					if len(it.IconPNG) == 0 {
+						it.IconPNG = prev.IconPNG
+					}
+					if it.LabelEn == "" {
+						it.LabelEn = prev.LabelEn
+					}
+					if it.DescriptionEn == "" {
+						it.DescriptionEn = prev.DescriptionEn
+					}
+					if len(it.TagsEn) == 0 {
+						it.TagsEn = prev.TagsEn
+					}
+					items[idx] = it
+				} else {
+					byID[key] = len(items)
+					items = append(items, it)
+				}
+				continue
+			}
+			byID[key] = len(items)
+			items = append(items, it)
 		}
 	}
 
 	var defaultErr error
 	if src := strings.TrimSpace(defaultURL); src != "" {
 		if idx, err := FetchMarketIndex(ctx, hc, src); err == nil {
-			merge(idx.Plugins, "")
+			mergeOfficial(idx.Plugins)
 		} else {
 			defaultErr = err
 		}
@@ -611,7 +701,7 @@ func fetchMarketWithDefault(ctx context.Context, client *http.Client, defaultURL
 			}
 			continue
 		}
-		merge(idx.Plugins, src)
+		mergeExtra(src, idx.Plugins)
 	}
 	if defaultErr != nil {
 		return items, defaultErr
@@ -637,7 +727,8 @@ func FetchMarketIndex(ctx context.Context, client *http.Client, indexURL string)
 
 // PullMarketItem pulls a MarketItem's Bundle over HTTP (verifying SHA256 when
 // specified), falling back to the embedded official bundle if an official item's
-// remote CDN package is temporarily offline or not yet uploaded.
+// remote CDN package is temporarily offline or not yet uploaded. An item of
+// another source never gets the embedded bundle.
 func PullMarketItem(ctx context.Context, client *http.Client, item MarketItem) (Bundle, error) {
 	if item.Official {
 		if seedM, _, ok := embeddedSeedPlugin(item.ID, ""); ok &&
@@ -662,8 +753,10 @@ func PullMarketItem(ctx context.Context, client *http.Client, item MarketItem) (
 		}
 		return Bundle{}, err
 	}
-	if seed, ok := BuiltinBundle(item.ID); ok {
-		return seed, nil
+	if item.Official {
+		if seed, ok := BuiltinBundle(item.ID); ok {
+			return seed, nil
+		}
 	}
 	return Bundle{}, fmt.Errorf("plugin market: %q has no downloadUrl", item.ID)
 }

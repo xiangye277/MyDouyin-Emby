@@ -117,7 +117,8 @@ internal fun cardSupportsCreatorMenu(card: MediaCard): Boolean =
         )
 
 internal fun AppViewModel.canShowDouyinDislike(feedKey: String?): Boolean =
-    page != Page.HISTORY && feedKey != this.feedKey(Mode.DOUYIN, "mine") && feedKey != this.feedKey(Mode.DOUYIN, "history")
+    page != Page.HISTORY && feedKey != this.feedKey(Mode.DOUYIN, "mine") && feedKey != this.feedKey(Mode.DOUYIN, "history") &&
+        feedKey?.startsWith(this.feedKey(Mode.DOUYIN, "me:")) != true
 
 private fun dislikeAction(vm: AppViewModel, card: MediaCard? = null) =
     ContextMenuAction(id = "dislike", label = "不感兴趣", leading = Glyph.Close) {
@@ -156,6 +157,7 @@ internal fun buildContextMenu(vm: AppViewModel, returnTo: RemoteState, historyPi
             Page.FEED -> vm.currentChannel()?.title?.let { "当前频道：$it" }.orEmpty()
             Page.SEARCH -> "搜索"
             Page.HISTORY -> "继续观看"
+            Page.ME -> "我的"
             Page.SETTINGS -> "设置"
             Page.COMPANION -> "桌面伴侣"
         }
@@ -528,6 +530,7 @@ internal fun buildContextMenu(vm: AppViewModel, returnTo: RemoteState, historyPi
         Page.FEED -> "${modeInfo.label} · 快捷菜单"
         Page.SEARCH -> "搜索 · 快捷菜单"
         Page.HISTORY -> "继续观看 · 快捷菜单"
+        Page.ME -> "我的 · 快捷菜单"
         Page.SETTINGS -> "设置 · 快捷菜单"
         Page.COMPANION -> "桌面伴侣 · 快捷菜单"
     }

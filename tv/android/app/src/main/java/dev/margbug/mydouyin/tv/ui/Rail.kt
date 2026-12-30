@@ -178,7 +178,6 @@ fun Rail(vm: AppViewModel, requester: FocusRequester, content: FocusRequester, m
                 val account = vm.accountName(vm.mode)
                 val label = when {
                     signedIn -> account.ifBlank { "${info.label} · 已登录" }
-                    vm.mode == Mode.LIVE -> "导入直播账号"
                     else -> "登录 ${info.label}"
                 }
                 RailItem(
@@ -188,11 +187,7 @@ fun Rail(vm: AppViewModel, requester: FocusRequester, content: FocusRequester, m
                     dot = if (signedIn) TvColors.ok else null,
                     onFocus = { if (it) vm.onRailItemFocused(RailFocusItem.ACCOUNT) },
                 ) {
-                    when {
-                        signedIn -> vm.openAccount(vm.mode)
-                        vm.mode == Mode.LIVE -> vm.openPhoneRemote()
-                        else -> vm.startLogin(vm.mode, preferWeb = !isTv)
-                    }
+                    if (signedIn) vm.openAccount(vm.mode) else vm.startLogin(vm.mode, preferWeb = !isTv)
                 }
             }
             RailItem(TvIcons.QrCode2, "手机扫码助手", expanded,

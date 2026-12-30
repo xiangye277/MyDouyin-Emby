@@ -73,7 +73,6 @@ import dev.margbug.mydouyin.tv.core.MediaCard
 import dev.margbug.mydouyin.tv.core.Mode
 import dev.margbug.mydouyin.tv.core.ModeInfo
 import dev.margbug.mydouyin.tv.core.Shelf
-import dev.margbug.mydouyin.tv.core.WebLoginSite
 import dev.margbug.mydouyin.tv.core.isHongguoReservation
 import dev.margbug.mydouyin.tv.remote.UiIntent
 import dev.margbug.mydouyin.tv.ui.phone.LoadMoreNearEnd
@@ -642,7 +641,7 @@ private fun GridFeed(
             if (empty.showFanqieLoginActions) {
                 StatusMessage(
                     empty.message,
-                    actionLabel = if (!isTv && WebLoginSite.forMode(Mode.FANQIE) != null) "网页登录" else "登录番茄小说",
+                    actionLabel = if (!isTv && vm.modeInfo(Mode.FANQIE).webLogins.isNotEmpty()) "网页登录" else "登录番茄小说",
                     onAction = { vm.startLogin(Mode.FANQIE, preferWeb = !isTv) },
                     secondLabel = "桌面伴侣同步",
                     onSecond = { vm.showPage(Page.COMPANION) },

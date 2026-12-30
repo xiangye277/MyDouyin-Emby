@@ -95,7 +95,7 @@ private enum HongguoDotPalette {
 final class HeroSpotlightCell: UICollectionViewCell {
     static let reuseId = "HeroSpotlightCell"
 
-    private let cardFrame = UIView()
+    private let cardFrame = CardSurfaceView()
     private let artworkView = MediaArtworkView()
     private let bottomScrim = GradientView(
         colors: [.clear, UIColor(white: 0, alpha: 0.36), UIColor(white: 0, alpha: 0.80)],
@@ -1107,7 +1107,7 @@ private extension MediaOverlayPill {
 final class LiveRoomRowCell: UICollectionViewCell {
     static let reuseId = "LiveRoomRowCell"
 
-    private let cardContainer = UIView()
+    private let cardContainer = CardSurfaceView()
     private let artworkView = MediaArtworkView()
     private let livePill = MediaOverlayPill()
     private let streamerLabel = UILabel()
@@ -1198,7 +1198,7 @@ final class LiveRoomRowCell: UICollectionViewCell {
 final class BookListRowCell: UICollectionViewCell {
     static let reuseId = "BookListRowCell"
 
-    private let cardContainer = UIView()
+    private let cardContainer = CardSurfaceView()
     private let artworkView = MediaArtworkView()
     private let titleLabel = UILabel()
     private let authorLabel = UILabel()
@@ -1388,7 +1388,7 @@ final class AudioRowCell: UICollectionViewCell {
 
     var onPlayTap: (() -> Void)?
 
-    private let cardContainer = UIView()
+    private let cardContainer = CardSurfaceView()
     private let artworkView = MediaArtworkView()
     private let titleLabel = UILabel()
     private let anchorLabel = UILabel()
@@ -1543,7 +1543,7 @@ final class AudioRowCell: UICollectionViewCell {
 final class HongguoCompactRowCell: UICollectionViewCell {
     static let reuseId = "HongguoCompactRowCell"
 
-    private let cardContainer = UIView()
+    private let cardContainer = CardSurfaceView()
     private let artworkView = MediaArtworkView()
     private let titleLabel = UILabel()
     private let categoryPill = MediaOverlayPill()

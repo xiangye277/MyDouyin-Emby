@@ -1111,6 +1111,7 @@ func (a *app) hgTrackView(c *ui.Context, h *hgApp) {
 		beside := func() {
 			hgReleaseTag(c, h.groupRelease(g))
 			hgUpdateBadge(c, e)
+			h.producerLabel(c, s.ID, 12)
 		}
 		a.hgListCard(c, h, "track", s, s.Title, beside, func() { a.hgOpenDetail(s) }, meta, e.UpdatedAt, actions, func() hgCardMenu { return a.hgTrackCardMenu(tab, g) })
 	}).Grow(1).Padding(4, 0, 12, 0)

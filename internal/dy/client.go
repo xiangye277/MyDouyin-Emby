@@ -846,10 +846,18 @@ func NewGuest(tr *http.Transport) *Client {
 func NewAt(configDir string, tr *http.Transport) (*Client, error) {
 	tr.MaxIdleConns = 32
 	tr.MaxIdleConnsPerHost = 16
+	// The feed, the comments and the rest of www.douyin.com share one HTTP/2
+	// connection. Without a ping, one that goes quiet without closing is used
+	// again and again, and holds each read for the client's whole 60 s (#1882).
+	tr.HTTP2 = &http.HTTP2Config{SendPingTimeout: 5 * time.Second, PingTimeout: 5 * time.Second}
+	return newAt(configDir, tr), nil
+}
+
+func newAt(configDir string, tr http.RoundTripper) *Client {
 	c := &Client{http: &http.Client{Timeout: 60 * time.Second, Transport: tr}, signer: sign.New(ua), configDir: configDir}
 	err := c.ReloadCookies()
 	if err == nil {
-		return c, nil
+		return c
 	}
 	if errors.Is(err, os.ErrNotExist) {
 		log.Print("dy: startup cookies.json missing")
@@ -859,7 +867,7 @@ func NewAt(configDir string, tr *http.Transport) (*Client, error) {
 	if !c.loadCachedDevice() {
 		c.needAnon.Store(true)
 	}
-	return c, nil
+	return c
 }
 
 func defaultConfigDir() (string, error) {
@@ -1126,6 +1134,9 @@ func (c *Client) callWithLoginContext(ctx context.Context, l login, method, path
 		}
 	}
 	resp, err := c.http.Do(req)
+	if method == http.MethodGet && connectionLost(err) {
+		resp, err = c.http.Do(req)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -1153,6 +1164,14 @@ func (c *Client) callWithLoginContext(ctx context.Context, l login, method, path
 		err = notJSON(path, resp.Header, b)
 	}
 	return b, err
+}
+
+// connectionLost reports whether err is an HTTP/2 connection closed for an
+// unanswered ping (NewAt), which net/http neither has an error value for nor
+// sends the request again after. Only a GET is sent again: a write may have
+// arrived.
+func connectionLost(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "http2: client connection lost")
 }
 
 // NotJSONError is an answer of status 200 with something else than JSON in it:

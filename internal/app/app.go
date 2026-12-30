@@ -327,6 +327,7 @@ type stageHUD struct {
 	pointerY       float32
 	wasOver        bool
 	overlayHovered bool
+	bare           bool // the pointer is on the part 隐身模式 keeps to the picture (stage, #1848)
 }
 
 // want updates stage pointer activity and reports whether the HUD should be
@@ -449,6 +450,8 @@ type app struct {
 	liveChatHidden            bool // Douyin room preference, independent of clear and theater modes
 	liveFullscreenCompose     bool // the live comment composer floating over fullscreen video (#1637)
 	liveAnonymous             bool
+	liveRecordDir             string
+	liveRecordFollow          bool
 	liveDanmakuOff            bool // MyLive's 全部弹幕 off, as last chosen (#1193)
 	liveHideGifts             bool // 屏蔽礼物: live chats leave out gift messages (#1137)
 
@@ -561,7 +564,7 @@ type app struct {
 	dmNotify        func(mygo.NotificationOptions)
 	onDMRedraw      func() // optional test hook called before a.redraw on DM updates
 	trayDMCount     int
-	trayDMEnglish   bool
+	trayDMLang      string
 
 	favoriteStickers *dmStickerPage
 
@@ -627,6 +630,7 @@ type app struct {
 	quality         string  // the definition chosen, "" or "智能" for Douyin's pick
 	liveQuality     string  // the live room definition chosen, "" or "智能" for live default
 	ytQuality       int     // MyYouTube's 固定画质: the height each video starts at, 0 for 自动 (#128)
+	ytTheaterPanel  bool    // a video MyYouTube opens in 剧场 shows its comments too (#1843)
 	ytTheater       bool    // MyYouTube opens videos in 剧场, as its 剧场 button last left it (#130)
 	volume                float64 // 0 to maxVolume()
 	muted                 bool
@@ -674,8 +678,8 @@ type app struct {
 	theaterPrev    bool          // theater as it was when full screen came on, which leaving it by toggle restores (#24)
 	tookScreen     bool          // the player made the window full screen, and takes it out again; false for one the user made so (#1544)
 	winFS          bool          // window full-screen state when win is nil (tests)
-	topLeftEnd     float32       // the top bar's left group's right edge, as laid out last (searchField)
-	topRightX      float32       // the top-right buttons' left edge, as laid out last
+	topLeftEnd     float32       // the top bar's left group's right edge in the bar, as laid out last (searchField)
+	topRightX      float32       // the top-right buttons' left edge in the bar, as laid out last
 	accountRect    ui.Rect       // the account card's box as laid out last, which the pointer may cross into from the picture (orbit.go)
 	accountMute    bool          // a press put the account card away until the pointer leaves the picture
 	mineFrom       []*page       // the pages 我的 was opened over, which its back button returns to
@@ -779,7 +783,7 @@ type app struct {
 	later                              map[string]bool // the videos in 稍后再看, by ID, as far as known
 	laterBusy                          map[string]bool // those with a change on its way
 	// sendDanmaku and setLater write to Douyin; a test puts its own.
-	sendDanmaku func(id string, at time.Duration, text string) error
+	sendDanmaku func(id, uid string, at time.Duration, text string) error
 	setLater    func(id string, on bool) error
 	// quit closes every window, the main one saving the settings as it
 	// closes, and ends the app: the tray's 退出 and the brand menu's (#261).
@@ -963,7 +967,7 @@ type app struct {
 	refreshSavesProgress bool       // refresh snapshots can be restored by browser back (#1181)
 	escapeRefresh        bool       // Esc at an exhausted root refreshes it (#1182)
 	defaultVideoPanel    string     // default panel for newly opened videos (#1185)
-	hubLast              hub.Item   // the item recorded last, which a relaunch for an update opens again (#131)
+	hubLast              hub.Item   // the item recorded last, which a relaunch opens again (#131)
 
 	mouseGestures                 bool         // 鼠标手势 (#1130)
 	mouseSideNavigation           bool         // 鼠标侧键作为浏览器前进 / 后退 (#1180)
@@ -1085,6 +1089,7 @@ type app struct {
 	hgWheelVolume        bool   // Alt reverses the picture's wheel action
 	hgNextSeasonOff      bool   // a season's last episode ends there, not on the next season's first (#189)
 	hgSourceReader       bool   // Media Engine here rejected 红果's HEVC: open episodes with Source Reader (#52)
+	hgSoftDecode         bool   // 红果软件解码: open episodes with Source Reader, as chosen in 设置 (#1869)
 	hgOpenAhead          bool   // open the next episode before this one ends, on Windows, where opening takes long (#1381)
 	hgOneEngine          bool   // the GPU's driver hangs with a second Media Engine open beside the one playing (#1442, #1561)
 	hgOneEngineSet       *bool  // 单解码引擎 as chosen in 设置, nil for as hgOneEngine (#1561)
@@ -1144,6 +1149,7 @@ type app struct {
 	fqPageAnimation      string
 	fqPageMode           string // "", "scroll", "paged", "double"
 	fqSpineStyle         string
+	fqTraditional        bool // 正文转为繁体 (#1866)
 	fqBookPaper          bool // 书页质感
 	fqTapTurn            string // "", "off", "lr", "lcr"
 	fqCacheLimitMB       int    // default 100 (0..2048); paired with fqCacheLimitSet
@@ -1169,7 +1175,13 @@ type app struct {
 	accounts     dy.Accounts
 	acctBack     *string                // the account to go back to if the login shown to add or switch closes without one
 	acctBusy     bool                   // the client's login is being read or changed
-	acctGen      int                    // counts the accounts used: what one before asked for lands nowhere
+	acctGen      int                    // the account state's number: what one before asked for lands nowhere
+	acctSeq      int                    // the last acctGen given, the first window's
+	dyUse        *dyLogin               // the account of the Douyin tab shown last, nil the default (dy_tab_accounts.go)
+	dyDefault    *dy.Client             // the default account's client while dyUse is another
+	dyAside      map[*dyLogin]*dyAccountState
+	dyLanding    []func()   // answers for the account now shown that came while it was not
+	dyLogins     []*dyLogin // the first window's: every account besides the default that tabs are on
 	sessionVault sessionVaultUIState    // 加密会话导入导出 (session_vault.go)
 	webview2     webview2RuntimeUIState // the missing WebView2 Runtime dialog (webview2_runtime.go)
 	dyPaste      dyPasteSessionState    // 粘贴 Cookie 登录 (dy_paste_session_1091.go)
@@ -1302,9 +1314,10 @@ func (a *app) openChat(d *dms, i int) {
 	if len(ids) == 0 {
 		return
 	}
+	c := a.c
 	go func() {
 		for _, id := range ids {
-			if v, err := a.c.Video(id); err == nil {
+			if v, err := c.Video(id); err == nil {
 				a.post(func() {
 					d.works[id] = v
 					if d.find != nil {
@@ -1349,9 +1362,10 @@ func (a *app) sendDirectMessage(d *dms) {
 		return
 	}
 	d.sending, d.sendChat, d.sendError, d.progress = true, ch.ID, "", 0
+	post := a.accountPost()
 	a.outbox.add(func() {
 		msg, err := attach(ch, queue[0].file, func(percent int) { a.post(func() { d.progress = percent }) })
-		a.post(func() {
+		post(func() {
 			if a.dms != d {
 				return
 			}
@@ -1419,9 +1433,10 @@ func (a *app) imSendFailed(key any, err error, again string, showErr func(string
 		passed := func() { showErr("验证已完成，请再点" + again) }
 		var challenge *dy.IMVerifyError
 		if errors.As(err, &challenge) {
+			w := a.clientWeb()
 			failed := func() { showErr("私信验证未完成，请在抖音 App 查看提示后再试") }
 			if a.loginOpen || !a.verifyPanel(key, passed, failed, func(ctx context.Context, _ int) bool {
-				result, err := a.hostApp().web.Eval(ctx, challenge.Script())
+				result, err := w.Eval(ctx, challenge.Script())
 				return err == nil && string(result) == "true"
 			}) {
 				failed()
@@ -1529,13 +1544,13 @@ func (a *app) moreNotes() {
 	}
 	n.fetching = true
 	firstPage := n.firstPage
-	gen := a.acctGen
+	gen, c := a.acctGen, a.c
 	go func() {
 		ns, err := n.next()
 		var postUnread int
 		var postUnreadOK bool
-		if err == nil && firstPage && a.c != nil {
-			if u, uerr := a.c.Unread(); uerr == nil {
+		if err == nil && firstPage && c != nil {
+			if u, uerr := c.Unread(); uerr == nil {
 				postUnread, postUnreadOK = u, true
 			}
 		}
@@ -1808,7 +1823,7 @@ func (a *app) toggleFollow(secUID, uid, name string, fallback int) {
 	a.adjustProfileFollowers(secUID, step)
 
 	isTT := a.isTikTok()
-	ttClient := a.tt
+	ttClient, c, post := a.tt, a.c, a.accountPost()
 	var video *slot
 	nav := a.lastNav
 	if want && a.mode == modeDouyin {
@@ -1821,14 +1836,14 @@ func (a *app) toggleFollow(secUID, uid, name string, fallback int) {
 				if u, err := ttClient.Profile(secUID); err == nil {
 					targetUID = u.UID
 				}
-			} else if !isTT && a.c != nil {
-				if u, err := a.c.Profile(secUID); err == nil {
+			} else if !isTT && c != nil {
+				if u, err := c.Profile(secUID); err == nil {
 					targetUID = u.UID
 				}
 			}
 		}
 		st, err := send(targetUID, secUID, want)
-		a.post(func() {
+		post(func() {
 			delete(a.followBusy, secUID)
 			if err != nil {
 				if hadOverride {
@@ -1951,11 +1966,11 @@ func turn(on *bool, n *int, want bool) {
 
 // sendWrite sends what on shows; had is what Douyin has till it takes it.
 func (a *app) sendWrite(s *slot, busy, on *bool, n *int, send func(string, bool) error, what string, had bool) {
-	want, id := *on, s.v.ID
+	want, id, post := *on, s.v.ID, a.accountPost()
 	*busy = true
 	go func() {
 		err := send(id, want)
-		a.post(func() {
+		post(func() {
 			*busy = false
 			if err == nil {
 				if *on != want { // pressed again meanwhile
@@ -2017,10 +2032,10 @@ func (a *app) toggleCommentLike(sh *sheet, id string, reply bool) {
 		sh.liking = map[string]bool{}
 	}
 	sh.liking[id] = true
-	video := sh.v.ID
+	video, send, post := sh.v.ID, a.likeComment, a.accountPost()
 	go func() {
-		err := a.likeComment(video, id, reply, want)
-		a.post(func() {
+		err := send(video, id, reply, want)
+		post(func() {
 			delete(sh.liking, id)
 			if err == nil {
 				return
@@ -2051,10 +2066,10 @@ func (a *app) toggleCommentLike(sh *sheet, id string, reply bool) {
 func (a *app) recheckLogin(what string) {
 	// A rejection from the write host alone does not invalidate the page.
 	a.toast = "正在确认登录…"
-	gen := a.acctGen
+	gen, w := a.acctGen, a.dyWeb()
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		st := a.web.checkSignedIn(ctx)
+		st := w.checkSignedIn(ctx)
 		cancel()
 		a.post(func() {
 			if a.acctGen == gen && !a.isTikTok() {
@@ -2089,33 +2104,33 @@ func (a *app) verifyPassport(err error, landed func([]byte)) bool {
 	if a.loginOpen { // the panel holds the page for something else: this write stays refused
 		return true
 	}
-	if err := a.web.open(douyinHome); err != nil {
+	if err := a.openDyPage(); err != nil {
 		a.toast = "验证页打不开：" + err.Error()
 		return true
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
-	a.loginOpen, a.web.layout = true, true
+	a.loginOpen, a.dyWeb().layout = true, true
 	a.login = login{verify: true, stop: cancel}
 	a.loginGen++
-	gen := a.loginGen
+	gen, c, w := a.loginGen, a.c, a.dyWeb()
 	go func() {
 		defer cancel()
-		b, err := a.passPassport(ctx, gen, pe)
-		if err == nil && a.c != nil {
-			_ = a.c.RefreshGuard()
+		b, err := a.passPassport(ctx, w, gen, pe)
+		if err == nil && c != nil {
+			_ = c.RefreshGuard()
 		}
 		a.post(func() {
 			if a.loginGen != gen { // closed already
 				return
 			}
-			a.loginOpen, a.web.layout, a.login = false, false, login{}
+			a.loginOpen, a.dyWeb().layout, a.login = false, false, login{}
 			a.loginGen++
 			if err != nil {
-				a.web.destroy() // not its failed verification for the next try
+				a.dyWeb().destroy() // not its failed verification for the next try
 				a.toast = "身份验证没有完成：" + err.Error()
 				return
 			}
-			a.web.touch()
+			a.dyWeb().touch()
 			landed(b)
 		})
 	}()
@@ -2126,8 +2141,8 @@ func (a *app) verifyPassport(err error, landed func([]byte)) bool {
 // using pe.Decision, then resends pe's write until Douyin accepts it (three
 // rounds at most). If Douyin's bundled verification dispatcher cannot be found,
 // it falls back to resending and watching the page DOM for verification UI.
-func (a *app) passPassport(ctx context.Context, gen int, pe *dy.PassportError) ([]byte, error) {
-	if _, err := a.web.Eval(ctx, `while (!(innerWidth > 0 && innerHeight > 0)) await new Promise(r => setTimeout(r, 100));
+func (a *app) passPassport(ctx context.Context, w *web, gen int, pe *dy.PassportError) ([]byte, error) {
+	if _, err := w.Eval(ctx, `while (!(innerWidth > 0 && innerHeight > 0)) await new Promise(r => setTimeout(r, 100));
 while (document.readyState !== "complete") await new Promise(r => setTimeout(r, 100));
 return true;`); err != nil {
 		return nil, err
@@ -2142,10 +2157,10 @@ return true;`); err != nil {
 		ctx,
 		pe,
 		func(ctx context.Context, decision string) (passportVerifyResult, error) {
-			return showPassportVerify(ctx, decision, a.web.runPassportVerify, func() {
+			return showPassportVerify(ctx, decision, w.runPassportVerify, func() {
 				a.call(func() {
 					if a.loginGen == gen {
-						_ = a.web.open(douyinHome)
+						_ = a.openDyPage()
 					}
 				})
 				a.post(func() {
@@ -2157,10 +2172,10 @@ return true;`); err != nil {
 		},
 		resend,
 		func(ctx context.Context) bool {
-			return a.web.waitCaptcha(ctx, true, 15*time.Second)
+			return w.waitCaptcha(ctx, true, 15*time.Second)
 		},
 		func(ctx context.Context) bool {
-			return a.web.waitCaptcha(ctx, false, 0)
+			return w.waitCaptcha(ctx, false, 0)
 		},
 	)
 }
@@ -2314,8 +2329,9 @@ func (a *app) openShare(v dy.Video) {
 	if a.prepareShare == nil || !a.signedIn {
 		return
 	}
+	prepare := a.prepareShare
 	go func() {
-		if err := a.prepareShare(v); err != nil && !errors.Is(err, context.Canceled) {
+		if err := prepare(v); err != nil && !errors.Is(err, context.Canceled) {
 			log.Printf("douyin: share page not loaded ahead: %v", err)
 		}
 	}()
@@ -2549,9 +2565,10 @@ func (a *app) toggleLater(v dy.Video) {
 	}
 	on := !a.later[v.ID]
 	a.later[v.ID], a.laterBusy[v.ID] = on, true
+	send, post := a.setLater, a.accountPost()
 	go func() {
-		err := a.setLater(v.ID, on)
-		a.post(func() {
+		err := send(v.ID, on)
+		post(func() {
 			delete(a.laterBusy, v.ID)
 			if err != nil {
 				a.later[v.ID] = !on
@@ -2585,10 +2602,10 @@ func (a *app) sendBullet(s *slot) {
 	s.dm.own = d
 	a.dmText = ""
 	a.setDanmakuHidden(a.shortMode(), false)
-	id := s.v.ID
+	id, uid, send, post := s.v.ID, a.me.UID, a.sendDanmaku, a.accountPost()
 	go func() {
-		err := a.sendDanmaku(id, at, text)
-		a.post(func() {
+		err := send(id, uid, at, text)
+		post(func() {
 			if err != nil {
 				if j := slices.Index(s.danmaku, d); j >= 0 {
 					s.danmaku = slices.Delete(s.danmaku, j, j+1)
@@ -3132,9 +3149,9 @@ func (a *app) loadDanmaku(s *slot, at time.Duration) {
 		return
 	}
 	s.dmLoading = true
-	from, gen := s.dmTo, s.dmGen
+	from, gen, c := s.dmTo, s.dmGen, a.c
 	go func() {
-		ds, err := a.c.Danmaku(s.v.ID, s.v.Duration, from, from+32*time.Second)
+		ds, err := c.Danmaku(s.v.ID, s.v.Duration, from, from+32*time.Second)
 		a.post(func() {
 			if gen != s.dmGen { // a seek came meanwhile
 				return
@@ -3475,7 +3492,7 @@ func (a *app) showSheetTab(sh *sheet, t sheetTab) {
 			a.moreComments(sh)
 		}
 		if !a.isTikTok() && a.commentsOnPage() {
-			a.web.warm()
+			a.dyWeb().warm()
 		}
 	} else if f := sh.feed(t); f != nil && len(f.items) == 0 && f.page == nil {
 		a.moreFeed(sh, t)
@@ -4505,10 +4522,10 @@ func (a *app) loadDouyinGuess(again bool) {
 		return
 	}
 	a.guess.busy, a.guess.tried = true, true
-	gen, c := a.guess.gen, a.c
+	gen, c, post := a.guess.gen, a.c, a.accountPost()
 	go func() {
 		words, err := c.GuessSearch()
-		a.post(func() {
+		post(func() {
 			if a.guess.gen != gen {
 				return
 			}
@@ -5230,31 +5247,28 @@ func (a *app) play(p *page, i int) {
 // shortcut: loads every account followed at once; page it on scroll if lists of thousands matter.
 func (a *app) loadAccount() {
 	a.resumeSignedOutPages()
-	gen := a.acctGen
+	c, post := a.c, a.accountPost()
 	seenSnap := maps.Clone(a.ensureNoticeSeen())
 	quietLikes := a.quietLikes
 	go func() {
-		me, err := a.c.Self()
+		me, err := c.Self()
 		if err != nil {
 			log.Printf("dy: account profile unavailable (%s)", authFailure(err))
 		}
 		var us []dy.User
-		later, _ := a.c.WatchLater()() // the first page, enough to mark most
-		rawUnread, unreadErr := a.c.Unread()
+		later, _ := c.WatchLater()() // the first page, enough to mark most
+		rawUnread, unreadErr := c.Unread()
 		var topNotices []dy.Notice
 		if unreadErr == nil && me.ID != "" && rawUnread > 0 {
 			entry, ok := seenSnap[me.ID]
 			if quietLikes || ok && entry.Seen && rawUnread <= entry.UnreadBaseline && (entry.LatestTime > 0 || entry.LatestID != "") {
-				topNotices, _ = a.c.Notices()()
+				topNotices, _ = c.Notices()()
 			}
 		}
 		if err == nil {
-			us, err = allUsers(a.c.Following(me.ID))
+			us, err = allUsers(c.Following(me.ID))
 		}
-		a.post(func() {
-			if a.acctGen != gen { // another account's now
-				return
-			}
+		post(func() {
 			if me.ID != "" {
 				a.rememberAccount(me)
 			}
@@ -5268,16 +5282,16 @@ func (a *app) loadAccount() {
 					list := func(title string, from func() dy.Pager[dy.Video]) *page {
 						return &page{title: title, next: from(), grid: true, restart: from, covers: portraitCovers}
 					}
-					posts := list("作品", func() dy.Pager[dy.Video] { return a.c.MyPosts(me.ID) })
+					posts := list("作品", func() dy.Pager[dy.Video] { return c.MyPosts(me.ID) })
 					posts.authorID = me.ID
 					hist := list("观看历史", a.douyinHistoryPager)
 					hist.watchHistory, hist.allowLive = true, true
 					a.dySnap.mine = map[string]*page{
 						"作品":   posts,
-						"喜欢":   list("喜欢", func() dy.Pager[dy.Video] { return a.c.Liked(me.ID) }),
-						"收藏":   list("收藏", a.c.Collected),
+						"喜欢":   list("喜欢", func() dy.Pager[dy.Video] { return c.Liked(me.ID) }),
+						"收藏":   list("收藏", c.Collected),
 						"观看历史": hist,
-						"稍后再看": list("稍后再看", a.c.WatchLater),
+						"稍后再看": list("稍后再看", c.WatchLater),
 					}
 					a.dySnap.mineTab = "作品"
 				}
@@ -5319,16 +5333,16 @@ func (a *app) loadAccount() {
 				list := func(title string, from func() dy.Pager[dy.Video]) *page {
 					return &page{title: title, next: from(), grid: true, restart: from, covers: portraitCovers}
 				}
-				posts := list("作品", func() dy.Pager[dy.Video] { return a.c.MyPosts(me.ID) })
+				posts := list("作品", func() dy.Pager[dy.Video] { return c.MyPosts(me.ID) })
 				posts.authorID = me.ID
 				hist := list("观看历史", a.douyinHistoryPager)
 				hist.watchHistory, hist.allowLive = true, true
 				a.mine = map[string]*page{
 					"作品":   posts,
-					"喜欢":   list("喜欢", func() dy.Pager[dy.Video] { return a.c.Liked(me.ID) }),
-					"收藏":   list("收藏", a.c.Collected),
+					"喜欢":   list("喜欢", func() dy.Pager[dy.Video] { return c.Liked(me.ID) }),
+					"收藏":   list("收藏", c.Collected),
 					"观看历史": hist,
-					"稍后再看": list("稍后再看", a.c.WatchLater),
+					"稍后再看": list("稍后再看", c.WatchLater),
 				}
 				a.mineTab = "作品"
 			}
@@ -6741,6 +6755,9 @@ func (a *app) search(q string) {
 	if q = strings.TrimSpace(q); q != "" {
 		a.cancelSuggestions()
 		a.query = q
+		if !a.isTikTok() && a.openSearchedLink(q) {
+			return
+		}
 		if a.hub != nil {
 			a.hub.RecordSearch(q, a.shortVideoSource())
 		}
@@ -6872,8 +6889,9 @@ func (a *app) openAuthorAt(p *page, name, id, handle string, v dy.Video) {
 			a.locateWork(q, v)
 		}
 		a.open(q)
+		c := a.c
 		go func() {
-			if u, err := a.c.Profile(id); err == nil {
+			if u, err := c.Profile(id); err == nil {
 				a.post(func() { q.user = &u; a.noteAuthorLive(u) })
 			}
 		}()
@@ -7164,7 +7182,7 @@ func (a *app) startDouyinServices() {
 		return
 	}
 	a.douyinStarted = true
-	if a.host != nil { // the first window checked the login
+	if a.host != nil && a.dyUse == nil { // the first window checked the login
 		a.fill()
 		if a.signedIn {
 			a.loadAccount()
@@ -7184,16 +7202,16 @@ func (a *app) startDouyinServices() {
 		a.startLogin()
 	} else {
 		a.acctBusy = true
+		c, w, gen := a.c, a.dyWeb(), a.acctGen
 		go func() {
-			signedIn := restoreDouyinLogin(a.c, a.web.Cookies, func(cs []mygo.Cookie) error {
-				return writeWebCookies(a.web.session.Load(), cs)
+			signedIn := restoreDouyinLogin(c, w.Cookies, func(cs []mygo.Cookie) error {
+				return writeWebCookies(w.session.Load(), cs)
 			}, func() loginCheck {
 				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 				defer cancel()
-				return a.web.checkSignedIn(ctx)
+				return w.checkSignedIn(ctx)
 			})
-			a.post(func() {
-				a.acctBusy = false
+			a.postLogin(gen, func() {
 				defer dmLoginChanged(a)
 				if a.isTikTok() {
 					if a.dySnap == nil {
@@ -7262,6 +7280,9 @@ func (a *app) shutdown(source string) {
 	if a.davSync != nil {
 		a.davSync.auto.SetOn(false, 0)
 	}
+	for _, l := range a.dyLogins {
+		l.page.Load().closed = true
+	}
 	a.web.closed, a.ttWeb.closed, a.ytWeb.closed, a.guestSigner.closed = true, true, true, true
 	a.browserPrepareShutdown()
 	// Persist the last normal frame before any slow player or WebView teardown.
@@ -7324,6 +7345,9 @@ func (a *app) shutdown(source string) {
 	} else {
 		log.Print("douyin: exit media-stopped")
 	}
+	for _, l := range a.dyLogins {
+		l.page.Load().destroy()
+	}
 	a.web.destroy()
 	a.ttWeb.destroy()
 	a.ytWeb.destroy()
@@ -7371,12 +7395,7 @@ func (a *app) bindDouyin(c *dy.Client) {
 	a.sendWatched = c.Watched
 	a.sendDM = c.SendDirectMessage
 	a.sendAttachment = c.SendAttachment
-	a.sendDanmaku = func(id string, at time.Duration, text string) error {
-		if a.me.UID == "" {
-			return errors.New("账号还没载入")
-		}
-		return c.SendDanmaku(id, a.me.UID, at, text)
-	}
+	a.sendDanmaku = douyinDanmaku(c)
 }
 
 // windowOptions are a full window's: the first one's, and those tabs are

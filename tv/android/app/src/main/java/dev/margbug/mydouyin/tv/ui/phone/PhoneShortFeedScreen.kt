@@ -122,6 +122,7 @@ import dev.margbug.mydouyin.tv.player.SidewaysZone
 import dev.margbug.mydouyin.tv.player.SpeedBoostBadge
 import dev.margbug.mydouyin.tv.player.TouchLock
 import dev.margbug.mydouyin.tv.player.TouchPlayerHeader
+import dev.margbug.mydouyin.tv.player.TouchPlayerHeaderHeight
 import dev.margbug.mydouyin.tv.player.TouchPlayerOrientation
 import dev.margbug.mydouyin.tv.player.TouchPlayerSurface
 import dev.margbug.mydouyin.tv.player.VideoOrientationStore
@@ -318,7 +319,7 @@ private fun embeddedStageSlots(vm: AppViewModel): ShortStageSlots = remember(vm)
             Box(modifier, contentAlignment = layout.alignment) {
                 val sized = layout.stageSize?.let { Modifier.padding(top = layout.topPadding).size(it) } ?: Modifier.fillMaxSize()
                 TouchPlayerSurface(pb, sized, layout.mode)
-                if (!pb.renderedFirstFrame && coverUrl.isNotBlank()) Cover(coverUrl, sized, contentScale = layout.coverScale)
+                if (!pb.renderedFirstFrame && coverUrl.isNotBlank()) Cover(coverUrl, sized, contentScale = layout.coverScale, placeholder = Color.Black)
                 val headerHidden = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE && vm.cleanScreenChromeHidden
                 // A tablet's sidebar layout has its tabs above the feed, not over it.
                 val headerOver = LocalTouchLayout.current == TouchLayout.Phone && !headerHidden
@@ -491,12 +492,12 @@ private fun ShortFeedContent(vm: AppViewModel, host: ShortFeedHost, slots: Short
             WindowInsets.statusBars.union(WindowInsets.displayCutout).getTop(this).toDp()
         }
         // The embedded feed sits under the shell's floating header.
-        val topChrome = topSafeInset + if (host.embedded) EmbeddedHeaderHeight else 52.dp
+        val topChrome = topSafeInset + if (host.embedded) EmbeddedHeaderHeight else TouchPlayerHeaderHeight
         val stageHeight = maxHeight
         val orientation by VideoOrientationStore.remember()
         val layout = resolveTouchStageLayout(vm.playingVideoScale.forVideo(pb.isLandscapeVideo), maxWidth, maxHeight, orientation.shownAspect(pb.videoAspect), topSafeInset)
         if (!portrait && !layout.fillsParent && !vm.settings.oledPureBlack && coverUrl.isNotEmpty()) {
-            Cover(coverUrl, Modifier.matchParentSize().blur(48.dp), alpha = 0.32f)
+            Cover(coverUrl, Modifier.matchParentSize().blur(48.dp), alpha = 0.32f, placeholder = Color.Black)
             Box(Modifier.matchParentSize().background(Color(0x66000000)))
         }
         if (slide.moving && page != null) {
@@ -514,7 +515,8 @@ private fun ShortFeedContent(vm: AppViewModel, host: ShortFeedHost, slots: Short
                 ) {
                     if (neighbor is MediaCard) {
                         val scale = vm.shortVideoScale(neighbor.source).forVideo(PlaybackController.expectedAspectFor(neighbor) > 1f)
-                        Cover(coverOf(neighbor), Modifier.fillMaxSize(), contentScale = scale.coverContentScale())
+                        // The stage is black in the light theme too, whose own placeholder is near white (#1881).
+                        Cover(coverOf(neighbor), Modifier.fillMaxSize(), contentScale = scale.coverContentScale(), placeholder = Color.Black)
                     } else {
                         EpisodeSlideCard(coverUrl, at + 1, loading = false, modifier = Modifier.fillMaxSize())
                     }
@@ -817,7 +819,7 @@ private fun ShortFeedContent(vm: AppViewModel, host: ShortFeedHost, slots: Short
                         card = card,
                         context = context,
                         toggleClean = { setClean(!clean) },
-                        underTabs = host.embedded && LocalTouchLayout.current == TouchLayout.Phone,
+                        underHeader = !host.embedded || LocalTouchLayout.current == TouchLayout.Phone,
                         onDouyinShare = { douyinShareOpen = true },
                         onLock = ::lockScreen,
                     ),
@@ -1040,7 +1042,7 @@ private fun ShortBottomChrome(
     slides: PhotoSlides?,
     /** 界面显隐与防烧屏: whether and how strongly the rail, the caption, the pills and the progress show (#1032, #1120). */
     look: OverlayAppearance,
-    /** What a swipe that starts on the pills or the rail does (#1783). */
+    /** What a swipe that starts on the pills, the rail (#1783) or a word of the caption that opens something (#1844) does. */
     swipes: Modifier,
     /** A hold on the rail, with where it is in the window. */
     onRailHold: (Offset) -> Unit,
@@ -1107,7 +1109,7 @@ private fun ShortBottomChrome(
                     }
                 }
                 if (look.captionShown && drama) {
-                    DramaCaption(vm, session, card, Modifier.testTag(SHORT_CAPTION_TAG).alpha(look.captionAlpha))
+                    DramaCaption(vm, session, card, swipes, Modifier.testTag(SHORT_CAPTION_TAG).alpha(look.captionAlpha))
                 } else if (look.captionShown) {
                     Column(
                         Modifier.testTag(SHORT_CAPTION_TAG).alpha(look.captionAlpha),
@@ -1118,7 +1120,7 @@ private fun ShortBottomChrome(
                                 PhoneText(
                                     "@$author",
                                     Modifier.weight(1f, fill = false)
-                                        .then(if (canOpenCreator) Modifier.clickable(onClick = openPage) else Modifier),
+                                        .then(if (canOpenCreator) swipes.clickable(onClick = openPage) else Modifier),
                                     style = onVideo(PhoneTypography.label.copy(fontSize = 16.sp)),
                                     maxLines = 1,
                                 )
@@ -1129,15 +1131,15 @@ private fun ShortBottomChrome(
                             }
                         }
                         if (!vm.modeInfo(session.source).player.hidesTitle) {
-                            AutoTranslated(vm, session.source, session.title.ifBlank { card?.title.orEmpty() }, onVideo(PhoneTypography.meta)) { ExpandableCaption(it) }
+                            AutoTranslated(vm, session.source, session.title.ifBlank { card?.title.orEmpty() }, onVideo(PhoneTypography.meta), swipes) { ExpandableCaption(it, swipes) }
                         }
                         if (session.description.isNotBlank()) {
-                            ShortDescriptionExpandable(vm, session.sessionId, session.description)
+                            ShortDescriptionExpandable(vm, session.sessionId, session.description, swipes)
                         }
                         if (vm.settings.showAINotice && session.aiNotice.isNotEmpty()) {
                             PhoneText(session.aiNotice, style = onVideo(PhoneTypography.meta.copy(fontSize = 12.sp)).copy(color = Color(0xB8FFFFFF)), maxLines = 1)
                         }
-                        session.douyinMix?.let { MixBar(it) { host.openDrawer(ShortDrawerTab.MIX) } }
+                        session.douyinMix?.let { MixBar(it, swipes) { host.openDrawer(ShortDrawerTab.MIX) } }
                     }
                 }
             }
@@ -1172,6 +1174,7 @@ private fun ShortBottomChrome(
                 // A drama's 更多 has a key of its own in the bar below (#1826).
                 onShare = if (drama) ({ share(context, session, card) }) else host.openOptions,
                 onListen = if (slides == null && card != null && card.photoCount == 0 && listenTitleFor(card) != null) vm::startFeedListening else null,
+                compact = vm.settings.douyinCompactRail && session.source == Mode.DOUYIN && mode == ShortCellMode.SHORT_VIDEO,
                 // The rail is the side of the picture: a hold on it, on a button or between them, is 2× too (#1070).
                 modifier = swipes.padding(bottom = 8.dp).testTag(SHORT_RAIL_TAG).alpha(look.railAlpha).holdOverButtons(
                     enabled = !session.isLive,
@@ -1210,20 +1213,20 @@ private fun ShortBottomChrome(
  * quiet line (#1122), then the synopsis.
  */
 @Composable
-private fun DramaCaption(vm: AppViewModel, session: PlaySession, card: MediaCard?, modifier: Modifier) {
+private fun DramaCaption(vm: AppViewModel, session: PlaySession, card: MediaCard?, swipes: Modifier, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val title = session.title.ifBlank { card?.title.orEmpty() }
         if (!vm.modeInfo(session.source).player.hidesTitle && title.isNotBlank()) {
             PhoneText(
                 "$title ›",
-                Modifier.testTag(SHORT_TITLE_TAG).clickable(onClickLabel = "详情", role = Role.Button, onClick = vm::openCurrentPlayerDetail),
+                swipes.testTag(SHORT_TITLE_TAG).clickable(onClickLabel = "详情", role = Role.Button, onClick = vm::openCurrentPlayerDetail),
                 style = onVideo(PhoneTypography.label.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold)),
                 maxLines = 2,
             )
         }
         val meta = dramaMetaLine(session.drama)
         if (meta.isNotEmpty()) PhoneText(meta, style = onVideo(PhoneTypography.meta.copy(fontSize = 13.sp)).copy(color = Color(0xB8FFFFFF)), maxLines = 1)
-        ExpandableCaption((card?.extra?.get("abstract") as? JsonPrimitive)?.contentOrNull.orEmpty().ifBlank { session.description })
+        ExpandableCaption((card?.extra?.get("abstract") as? JsonPrimitive)?.contentOrNull.orEmpty().ifBlank { session.description }, swipes)
     }
 }
 
@@ -1240,13 +1243,13 @@ internal fun dramaMetaLine(drama: DramaInfo?): String {
 
 /** Expandable video description under the title for Bili vertical videos (#811). */
 @Composable
-private fun ShortDescriptionExpandable(vm: AppViewModel, sessionId: String, description: String) {
+private fun ShortDescriptionExpandable(vm: AppViewModel, sessionId: String, description: String, swipes: Modifier) {
     val context = LocalContext.current
     var open by rememberSaveable(sessionId) { mutableStateOf(false) }
     if (!open) {
         PhoneText(
             "简介 ▾",
-            Modifier
+            swipes
                 .clip(CircleShape)
                 .background(Color(0x55000000))
                 .clickable { open = true }
@@ -1265,7 +1268,7 @@ private fun ShortDescriptionExpandable(vm: AppViewModel, sessionId: String, desc
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             PhoneText(description, style = PhoneTypography.caption, color = Color(0xF0FFFFFF), maxLines = 10)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(swipes, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PhoneText(
                     "全部复制",
                     Modifier
@@ -1626,8 +1629,8 @@ private fun moreActions(
     card: MediaCard?,
     context: Context,
     toggleClean: () -> Unit,
-    /** The feed has the tabs over it, which 弹幕位置 is about (#1744). */
-    underTabs: Boolean,
+    /** The feed has the tabs or 返回 over it, which 弹幕位置 is about (#1744, #1864). */
+    underHeader: Boolean,
     onDouyinShare: () -> Unit = {},
     onLock: () -> Unit,
 ) = ShortMoreActions(
@@ -1643,6 +1646,8 @@ private fun moreActions(
     onAutoplayNext = { enabled -> vm.updateSettings { it.copy(autoplayNext = enabled) } },
     pauseAtEnd = vm.settings.douyinPauseAtEnd.takeIf { session.source == Mode.DOUYIN && !session.isLive },
     onPauseAtEnd = { enabled -> vm.updateSettings { it.copy(douyinPauseAtEnd = enabled) } },
+    compactRail = vm.settings.douyinCompactRail.takeIf { session.source == Mode.DOUYIN && !session.isLive },
+    onCompactRail = { on -> vm.updateSettings { it.copy(douyinCompactRail = on) } },
     progressHidden = vm.hongguoProgressHidden.takeIf { session.isShortDrama },
     onProgressHidden = vm::updateHongguoProgressHidden,
     captionHidden = !vm.phoneOverlay.appearance.captionShown,
@@ -1659,7 +1664,7 @@ private fun moreActions(
     onCast = vm::openCastModal,
     onSleepTimer = vm::openSleepTimerModal,
     sleepLabel = sleepTimerButtonLabel(vm.sleepTimer.state),
-    danmaku = if (session.danmaku.supported) ({ DanmakuSection(vm, underTabs) }) else null,
+    danmaku = if (session.danmaku.supported) ({ DanmakuSection(vm, underHeader) }) else null,
 )
 
 /** 下载当前集 goes through the same queue as 多选 (#1068). */

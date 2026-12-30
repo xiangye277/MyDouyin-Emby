@@ -450,6 +450,11 @@ private fun SettingsMainList(
                 ) { on -> set { it.copy(douyinPauseAtEnd = on) } }
                 PhoneHairlineDivider()
                 SettingsSwitchRow(
+                    PhoneIcons.More, stringResource(R.string.dy_compact_rail), s.douyinCompactRail,
+                    subtitle = stringResource(R.string.dy_compact_rail_hint),
+                ) { on -> set { it.copy(douyinCompactRail = on) } }
+                PhoneHairlineDivider()
+                SettingsSwitchRow(
                     PhoneIcons.Sliders,
                     "切集触感反馈",
                     vm.episodeSwitch.haptics,
