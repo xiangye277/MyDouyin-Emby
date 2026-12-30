@@ -1,15 +1,15 @@
 # MyEmby 上游自动记录
 
 > 本文件由 `.github/scripts/update_emby_records.mjs` 自动生成，请勿手工编辑；人工整理的说明、完整索引与维护记录见 [EMBY_CHANGELOG.md](EMBY_CHANGELOG.md)。
-> 上游仓库：[margbug01/MyDouyin](https://github.com/margbug01/MyDouyin)；数据基于上游 `main` 提交 [`17f22a20`](https://github.com/margbug01/MyDouyin/commit/17f22a205c42cf8c1b3d8ec807990601863606d4)（2026-12-29），插件目录 `internal/plugin/builtin/emby/`。
+> 上游仓库：[margbug01/MyDouyin](https://github.com/margbug01/MyDouyin)；数据基于上游 `main` 提交 [`a5d90345`](https://github.com/margbug01/MyDouyin/commit/a5d903455dc38e27b69a3eed75770f7507faf189)（2026-12-30），插件目录 `internal/plugin/builtin/emby/`。
 
 ## 当前状态
 
 | 项目 | 值 |
 | --- | --- |
-| 上游 `main` | [`17f22a20`](https://github.com/margbug01/MyDouyin/commit/17f22a205c42cf8c1b3d8ec807990601863606d4) |
-| 上游 `main` 提交时间（UTC） | 2026-12-29T14:52:56Z |
-| 上游 `main` 最新提交 | chore(release): sign the release index |
+| 上游 `main` | [`a5d90345`](https://github.com/margbug01/MyDouyin/commit/a5d903455dc38e27b69a3eed75770f7507faf189) |
+| 上游 `main` 提交时间（UTC） | 2026-12-30T04:26:29Z |
+| 上游 `main` 最新提交 | feat(plugin,android): plugin subscriptions in the phone's market, and a home banner for any plugin |
 | 当前插件版本 | `0.1.7` |
 | 插件目录 | `internal/plugin/builtin/emby/` |
 
