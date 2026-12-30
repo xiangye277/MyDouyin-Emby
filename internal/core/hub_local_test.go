@@ -3,6 +3,7 @@ package core
 import (
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -38,18 +39,19 @@ func TestHubLocalItemsPutListDelete(t *testing.T) {
 
 func TestLocalPlaySessionUsesLocalURI(t *testing.T) {
 	c := startEmbyTestCore(t, Config{})
+	fileURI := hubLocalTestFileURI(filepath.Join(t.TempDir(), "movie.mp4"))
 	var file localMediaEntry
 	embyHubCall(t, c, "POST", "/api/v1/hub/local/items", map[string]any{
-		"uri": "file:///tmp/movie.mp4", "title": "本地电影", "kind": "file",
+		"uri": fileURI, "title": "本地电影", "kind": "file",
 	}, &file)
 	var session PlaySession
 	embyHubCall(t, c, "POST", "/api/v1/play/local", map[string]any{"id": file.ID}, &session)
-	if session.StreamType != "local" || session.LocalURI != "file:///tmp/movie.mp4" || session.StreamURL != "" {
+	if session.StreamType != "local" || session.LocalURI != fileURI || session.StreamURL != "" {
 		t.Fatalf("session = %+v", session)
 	}
 	var folder localMediaEntry
 	embyHubCall(t, c, "POST", "/api/v1/hub/local/items", map[string]any{
-		"uri": "file:///tmp/folder", "title": "文件夹", "kind": "folder",
+		"uri": hubLocalTestFileURI(t.TempDir()), "title": "文件夹", "kind": "folder",
 	}, &folder)
 	if _, err := c.localPlayHTTP(httptest.NewRequest(http.MethodPost, "/api/v1/play/local", strings.NewReader(`{"id":"`+folder.ID+`"}`))); err == nil {
 		t.Fatal("folder must not be playable")

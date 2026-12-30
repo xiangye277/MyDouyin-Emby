@@ -134,6 +134,8 @@ type pluginPlayer struct {
 	detailOnly      bool
 	rexDetailSeason string
 	rexFromDetail   bool
+	rexDetailMedia  *embyRexDetailMediaState
+	rexProgress     *embyRexProgressState
 
 	comments *pluginComments
 
@@ -148,10 +150,11 @@ type pluginPlayer struct {
 	wantProviderID  string
 	interactBusy    map[string]bool
 
-	detailLoading bool
-	detailLoaded  bool
-	detailErr     string
-	detailGen     int
+	detailLoading   bool
+	detailLoaded    bool
+	detailErr       string
+	detailGen       int
+	rexDetailCancel context.CancelFunc
 
 	stream           plugin.ResolvedStream
 	activeTransform  *media.ResponseTransform
@@ -589,6 +592,7 @@ func (pl *pluginPlayer) releasePlayer() {
 	if pl == nil {
 		return
 	}
+	pl.remoteSkip.cancel()
 	if pl.cancel != nil {
 		pl.cancel()
 		pl.cancel = nil
@@ -951,6 +955,7 @@ func (a *app) pluginStopPlayerFor(p *pluginApp) {
 			pl.subtitleOpen, pl.dmSettingsOpen, pl.skip.open = false, false, false
 		}
 		pl.releasePlayer()
+		pluginCancelEmbyDetail(pl)
 		pl.detailGen++
 		pl.dmGen++
 		pl.subGen++
@@ -1201,6 +1206,13 @@ func (a *app) pluginPlayEpisodeAtFor(p *pluginApp, idx int, resume time.Duration
 		a.pluginEmitPlayProgress(p, pl, plugin.PlayEventStop, pl.currentPos(), pl.duration(), pl.paused)
 	}
 	ep := pl.episodes[idx]
+	if p.id == "emby" {
+		if chosen, ok := embyRexDetailPlaybackPreference(p, pl, ep.ID); ok {
+			pl.wantProviderID = chosen
+		} else if idx != pl.epIdx || strings.HasPrefix(pl.wantProviderID, "source/") || strings.HasPrefix(pl.wantProviderID, "source:") {
+			pl.wantProviderID = ""
+		}
+	}
 	pl.setEpisodeIndex(idx)
 	if p.id == "emby" {
 		// Never offer the previous episode's line tickets during resolution.
@@ -1395,10 +1407,19 @@ func (a *app) pluginOpenWorkWithEpisodeIDForPlayback(p *pluginApp, card plugin.C
 	}
 
 	replacing := false
+	var retainedRexDetail *pluginPlayer
 	if top := p.top(); top != nil && top.kind == pluginPagePlayer {
-		// Opening a related work from an idle Rex detail is a drill-down,
-		// not a player variant switch. Leave the previous detail on the stack.
-		replacing = !(p.id == "emby" && top.player != nil && top.player.detailOnly && top.player.card.ID != card.ID && !playEmby)
+		// Emby's similar works are a drill-down, not another season/version.
+		// Keep the old work as an idle detail even when its drawer opened this
+		// one during playback, so Back can restore its real resume point.
+		replacing = !(p.id == "emby" && top.player != nil && top.player.card.ID != card.ID && !playEmby)
+		if !replacing {
+			retainedRexDetail = top.player
+			if retainedRexDetail.pl.vp != nil {
+				retainedRexDetail.resume = retainedRexDetail.currentPos()
+			}
+			retainedRexDetail.rexFromDetail = true
+		}
 	}
 	if replacing {
 		if p.player != nil {
@@ -1409,6 +1430,7 @@ func (a *app) pluginOpenWorkWithEpisodeIDForPlayback(p *pluginApp, card plugin.C
 				a.pluginEmitPlayProgress(p, old, plugin.PlayEventStop, old.currentPos(), old.duration(), old.paused)
 			}
 			old.releasePlayer()
+			pluginCancelEmbyDetail(old)
 			old.detailGen++
 			old.dmGen++
 			old.subGen++
@@ -1417,6 +1439,12 @@ func (a *app) pluginOpenWorkWithEpisodeIDForPlayback(p *pluginApp, card plugin.C
 		a.dropPicture(p.mode())
 	} else {
 		a.pluginStopPlayerFor(p)
+		if retainedRexDetail != nil {
+			retainedRexDetail.detailOnly, retainedRexDetail.rexFromDetail = true, false
+			retainedRexDetail.lastAt = retainedRexDetail.resume
+			retainedRexDetail.detailLoading, retainedRexDetail.dmLoading = false, false
+			retainedRexDetail.rexDetailSeason = ""
+		}
 	}
 
 	pl := &pluginPlayer{
@@ -1480,6 +1508,10 @@ func (a *app) pluginSwitchVariant(p *pluginApp, pl *pluginPlayer, v plugin.Seaso
 
 func (a *app) pluginLoadDetailAndEpisodes(p *pluginApp, pl *pluginPlayer, startPlayback bool) {
 	if p == nil || p.inst == nil || pl == nil || strings.TrimSpace(pl.card.ID) == "" {
+		return
+	}
+	if p.id == "emby" {
+		a.pluginEmbyLoadDetailAndEpisodes(p, pl, startPlayback)
 		return
 	}
 	pl.detailGen++
@@ -1698,6 +1730,7 @@ func (a *app) pluginHandoffPlayerToGallery(p *pluginApp, pl *pluginPlayer, detai
 	}
 	card := pl.card
 	pl.releasePlayer()
+	pluginCancelEmbyDetail(pl)
 	pl.detailGen++
 	pl.dmGen++
 	p.player = nil
@@ -1787,7 +1820,7 @@ func (a *app) pluginResolveAndPlay(p *pluginApp, pl *pluginPlayer, episodeToken,
 					Headers:           stream.Headers,
 					ResponseTransform: stream.MediaTransform,
 					Client:            mc,
-					FilterAds:         !stream.IsLiveStream() && !isAudioCard,
+					FilterAds:         p.id != "emby" && !stream.IsLiveStream() && !isAudioCard,
 				}
 				primary := plugin.LineOption{URL: stream.StreamURL, URLKind: stream.URLKind, Transcoded: stream.Transcoded}
 				for _, line := range stream.Lines {
@@ -1799,6 +1832,7 @@ func (a *app) pluginResolveAndPlay(p *pluginApp, pl *pluginPlayer, episodeToken,
 				}
 				activeTransform = cmp.Or(primary.MediaTransform, stream.MediaTransform)
 				mediaPlayers, stream.StreamURL, err = a.openPluginLine(ctx, primary, stream.IsLiveStream(), isAudioCard, opts, native)
+				logPluginPlaybackDiagnostic(p.id, "open", primary.URLKind, primary.Transcoded, err)
 				// A live or audio stream tries its other lines as before; a
 				// 影视 one each of them once, while 自动换线路 is on (#1064).
 				liveOrAudio := stream.IsLiveStream() || isAudioCard
@@ -1863,8 +1897,9 @@ func (a *app) pluginResolveAndPlay(p *pluginApp, pl *pluginPlayer, episodeToken,
 						cand.URLKind = pluginFirstNonEmpty(cand.URLKind, stream.URLKind)
 						candLive := stream.IsLiveStream() || cand.IsLiveStream()
 						candOpts := opts
-						candOpts.FilterAds = !candLive && !isAudioCard
+						candOpts.FilterAds = p.id != "emby" && !candLive && !isAudioCard
 						candPl, openedURL, cerr := a.openPluginLine(ctx, cand, candLive, isAudioCard, candOpts, native)
+						logPluginPlaybackDiagnostic(p.id, "fallback", cand.URLKind, cand.Transcoded, cerr)
 						if errors.Is(cerr, media.ErrNeedsExternalPlayer) && !errors.Is(err, media.ErrNeedsExternalPlayer) {
 							err = cerr
 						}
@@ -1872,6 +1907,11 @@ func (a *app) pluginResolveAndPlay(p *pluginApp, pl *pluginPlayer, episodeToken,
 							mediaPlayers = candPl
 							err = nil
 							stream.StreamURL, stream.Transcoded = openedURL, cand.Transcoded
+							if p.id == "emby" {
+								stream.MediaSourceID, stream.PlaySessionID = cand.MediaSourceID, cand.PlaySessionID
+								stream.DurationSec, stream.SkipMarkers = cand.DurationSec, cand.SkipMarkers
+								stream.AudioTracks, stream.Subtitles = cand.AudioTracks, cand.Subtitles
+							}
 							activeTransform = cmp.Or(cand.MediaTransform, opts.ResponseTransform)
 							if cand.URLKind != "" {
 								stream.URLKind = cand.URLKind
@@ -1927,12 +1967,18 @@ func (a *app) pluginResolveAndPlay(p *pluginApp, pl *pluginPlayer, episodeToken,
 			for _, ln := range pl.lines {
 				if pluginIsLineActive(pl, ln) && len(ln.BackupURLs) == 0 {
 					pl.cacheResolvedLine(pluginLineKey(ln), plugin.LineOption{
-						ID:         ln.ID,
-						ProviderID: stream.ProviderID,
-						Label:      pluginFirstNonEmpty(stream.Label, ln.Label),
-						URL:        stream.StreamURL,
-						URLKind:    stream.URLKind,
-						Transcoded: stream.Transcoded,
+						ID:            ln.ID,
+						ProviderID:    stream.ProviderID,
+						Label:         pluginFirstNonEmpty(stream.Label, ln.Label),
+						URL:           stream.StreamURL,
+						URLKind:       stream.URLKind,
+						Transcoded:    stream.Transcoded,
+						MediaSourceID: stream.MediaSourceID,
+						PlaySessionID: stream.PlaySessionID,
+						DurationSec:   stream.DurationSec,
+						SkipMarkers:   stream.SkipMarkers,
+						Subtitles:     stream.Subtitles,
+						AudioTracks:   stream.AudioTracks,
 					})
 					break
 				}
@@ -1944,6 +1990,9 @@ func (a *app) pluginResolveAndPlay(p *pluginApp, pl *pluginPlayer, episodeToken,
 			pl.errMsg = ""
 			pl.finished = false
 			pl.stopReported = false
+			if p.id == "emby" {
+				pl.knownDur = pluginSecDuration(stream.DurationSec)
+			}
 			if pl.knownDur == 0 && stream.DurationSec > 0 {
 				pl.knownDur = pluginSecDuration(stream.DurationSec)
 			}
@@ -1978,6 +2027,7 @@ func (a *app) pluginResolveAndPlay(p *pluginApp, pl *pluginPlayer, episodeToken,
 			}
 
 			a.pluginInitStreamTracks(p, pl, stream)
+			a.pluginStartRemoteSkipFetch(p, pl)
 			pl.lastProgressSentAt = a.clockNow()
 			a.pluginEmitPlayProgress(p, pl, plugin.PlayEventStart, startPos, pl.duration(), pl.paused)
 
@@ -2003,6 +2053,9 @@ func (a *app) pluginSelectLine(p *pluginApp, pl *pluginPlayer, line plugin.LineO
 // failed or showed no picture; cause says which in app.log. It reports false
 // when 自动换线路 is off or every line was tried (#1064).
 func (a *app) pluginAutoNextLine(p *pluginApp, pl *pluginPlayer, key, cause string) bool {
+	if p != nil && pl != nil {
+		logPluginPlaybackDiagnostic(p.id, "line_failed", pl.stream.URLKind, pl.stream.Transcoded, errors.New(cause))
+	}
 	if !a.dramaAutoLine() || len(pl.lines) < 2 {
 		return false
 	}
@@ -2152,6 +2205,7 @@ func (a *app) pluginSwitchLine(p *pluginApp, pl *pluginPlayer, line plugin.LineO
 			targetLine.URL = strings.TrimSpace(line.URL)
 		case line.ResolveRequired && strings.TrimSpace(line.URL) != "" && inst != nil:
 			ticket := strings.TrimPrefix(strings.TrimSpace(line.URL), "resolve://")
+			cacheTicket = true
 			rctx, rcancel := context.WithTimeout(ctx, pluginRequestTimeout)
 			resolved, rerr := inst.ResolveLine(rctx, ticket)
 			if errors.Is(rerr, plugin.ErrUnsupported) && tok != "" {
@@ -2166,8 +2220,18 @@ func (a *app) pluginSwitchLine(p *pluginApp, pl *pluginPlayer, line plugin.LineO
 						URLKind:        stream.URLKind,
 						Transcoded:     stream.Transcoded,
 						PreviewSprites: stream.EffectivePreviewSprites(),
+						MediaSourceID:  stream.MediaSourceID,
+						PlaySessionID:  stream.PlaySessionID,
+						DurationSec:    stream.DurationSec,
+						SkipMarkers:    stream.SkipMarkers,
+						Subtitles:      stream.Subtitles,
+						AudioTracks:    stream.AudioTracks,
 					}
 					newLines = stream.Lines
+					headers = stream.Headers
+					// LineOption has no headers. Re-resolve this full stream on
+					// reselection instead of caching only its URL and losing them.
+					cacheTicket = false
 					rerr = nil
 				} else {
 					rerr = perr
@@ -2201,7 +2265,6 @@ func (a *app) pluginSwitchLine(p *pluginApp, pl *pluginPlayer, line plugin.LineO
 				}
 				resolved.Transcoded = resolved.Transcoded || line.Transcoded
 				targetLine = resolved
-				cacheTicket = true
 			}
 		case tok != "" && inst != nil:
 			rctx, rcancel := context.WithTimeout(ctx, pluginRequestTimeout)
@@ -2219,10 +2282,14 @@ func (a *app) pluginSwitchLine(p *pluginApp, pl *pluginPlayer, line plugin.LineO
 					URLKind:        stream.URLKind,
 					Transcoded:     stream.Transcoded,
 					PreviewSprites: stream.EffectivePreviewSprites(),
+					MediaSourceID:  stream.MediaSourceID,
+					PlaySessionID:  stream.PlaySessionID,
+					DurationSec:    stream.DurationSec,
+					SkipMarkers:    stream.SkipMarkers,
+					Subtitles:      stream.Subtitles,
+					AudioTracks:    stream.AudioTracks,
 				}
-				if len(stream.Headers) > 0 {
-					headers = stream.Headers
-				}
+				headers = stream.Headers
 				newLines = stream.Lines
 			}
 		default:
@@ -2239,7 +2306,8 @@ func (a *app) pluginSwitchLine(p *pluginApp, pl *pluginPlayer, line plugin.LineO
 			} else {
 				targetLine.URL = rawURL
 				targetLine.MediaTransform = cmp.Or(targetLine.MediaTransform, line.MediaTransform, transform)
-				mediaPlayers, rawURL, err = a.openPluginLine(ctx, targetLine, targetLive, isAudioCard, media.StreamOptions{Headers: headers, Client: mc, FilterAds: !targetLive && !isAudioCard}, native)
+				mediaPlayers, rawURL, err = a.openPluginLine(ctx, targetLine, targetLive, isAudioCard, media.StreamOptions{Headers: headers, Client: mc, FilterAds: p.id != "emby" && !targetLive && !isAudioCard}, native)
+				logPluginPlaybackDiagnostic(p.id, "switch", targetLine.URLKind, targetLine.Transcoded, err)
 			}
 		}
 
@@ -2320,8 +2388,12 @@ func (a *app) pluginSwitchLine(p *pluginApp, pl *pluginPlayer, line plugin.LineO
 			}
 			pl.stream.ProviderID = targetLine.ProviderID
 			pl.stream.Label = pluginLineOptionLabel(targetLine)
-			if len(headers) > 0 {
-				pl.stream.Headers = headers
+			pl.stream.Headers = headers
+			if p.id == "emby" {
+				pl.stream.MediaSourceID, pl.stream.PlaySessionID = targetLine.MediaSourceID, targetLine.PlaySessionID
+				pl.stream.DurationSec, pl.stream.SkipMarkers = targetLine.DurationSec, targetLine.SkipMarkers
+				pl.knownDur = pluginSecDuration(targetLine.DurationSec)
+				pl.stream.AudioTracks, pl.stream.Subtitles = targetLine.AudioTracks, targetLine.Subtitles
 			}
 			if targetLine.ProviderID != "" {
 				pl.wantProviderID = targetLine.ProviderID
@@ -2345,6 +2417,7 @@ func (a *app) pluginSwitchLine(p *pluginApp, pl *pluginPlayer, line plugin.LineO
 			pl.errMsg = ""
 			pl.finished = false
 			a.pluginSyncMKVTracks(p, pl)
+			a.pluginStartRemoteSkipFetch(p, pl)
 
 			if pl.isLive() {
 				pl.lastAt = 0
@@ -2378,6 +2451,14 @@ func (a *app) pluginSwitchLine(p *pluginApp, pl *pluginPlayer, line plugin.LineO
 
 func pluginStreamMatchesPreference(stream plugin.ResolvedStream, pref string) bool {
 	pref = strings.TrimSpace(pref)
+	if strings.HasPrefix(pref, "source/") {
+		parts := strings.Split(strings.TrimPrefix(pref, "source/"), "/")
+		if len(parts) == 1 || len(parts) == 3 && parts[1] == "audio" {
+			id, err := url.PathUnescape(parts[0])
+			return err == nil && id != "" && id == stream.MediaSourceID
+		}
+		return false
+	}
 	if pref == "" {
 		return true
 	}
@@ -2589,24 +2670,25 @@ func (a *app) pluginTick(p *pluginApp, pl *pluginPlayer, at, dur time.Duration) 
 		pl.lastAt = at
 		return
 	}
-	if intro, ok := pl.remoteSkip.takeIntro(at); ok && (dur <= 0 || dur > intro+time.Second) {
-		pl.seekMedia(intro)
-		a.toast = "已跳过片头 " + tvClock(intro)
-		return
-	}
 	if intro := a.takeDramaIntro(&pl.skip, at, dur); intro > 0 {
 		pl.seekMedia(intro)
 		return
 	}
+	rm := pl.remoteSkip.get().validatedAt(dur)
+	if p.id == "emby" && a.embyOnlineAutoSkip && pl.skip.IntroSec == 0 && !pl.paused && dur > 0 && rm.HasIntro && rm.HasIntroStart {
+		if intro, ok := pl.remoteSkip.takeIntro(at); ok {
+			pl.seekMedia(intro)
+			a.toast = "已跳过片头 " + tvClock(intro)
+			return
+		}
+	}
 	if pl.paused || pl.finished {
 		return
 	}
-	if _, ok := pl.remoteSkip.creditsStart(at); ok && dur > 0 && pl.canNext() && !pl.isLive() && !pl.isAudioStage() {
-		a.toast = "已跳过片尾，播放下一集"
-		a.pluginFinish(p, pl)
-		return
-	}
 	skipOutro := pl.skip.inOutro(at, dur) && pl.canNext() && !pl.isLive() && !pl.isAudioStage()
+	if p.id == "emby" && a.embyOnlineAutoSkip && pl.skip.OutroSec == 0 && rm.HasCredits && dur > 0 && at >= rm.CreditsStart && pl.canNext() && !pl.isLive() && !pl.isAudioStage() {
+		skipOutro = true
+	}
 	if skipOutro || pl.ended(at, dur) {
 		if skipOutro {
 			a.toast = "已跳过片尾，播放下一集"
@@ -3367,6 +3449,10 @@ func (pl *pluginPlayer) drawerEpisodes() (seasons []string, indices []int) {
 }
 
 func (a *app) pluginDrawer(c *ui.Context, p *pluginApp, pl *pluginPlayer, drawerW float32) {
+	if p.id == "emby" {
+		a.pluginEmbyRexDrawer(c, p, pl, drawerW)
+		return
+	}
 	prefix := "pl-" + p.id
 	ui.Column(c.Key(prefix+"-drawer")).Width(drawerW).Shrink(0).MinHeight(0).Radius(12).
 		Background(pal.raised).Border(1, pal.cardBorder).Clip().Children(func() {
@@ -3383,6 +3469,7 @@ func (a *app) pluginDrawer(c *ui.Context, p *pluginApp, pl *pluginPlayer, drawer
 
 		ui.Scroll(c.Key(prefix + "-drawer-scroll")).Grow(1).Padding(12).Gap(14).TrackScroll(&pl.drawerScroll).Children(func() {
 			seasons, displayIndices := pl.drawerEpisodes()
+			showVariants := p.id != "emby" && len(pl.detail.Variants) > 1
 			canDownload := len(displayIndices) > 1 && !pl.detailLoading && !pl.episodesPartial &&
 				!pl.isLive() && !pl.isAudioStage() && pl.stream.StreamURL != "" &&
 				pl.detail.Card.ContentKind != plugin.ContentKindGallery
@@ -3393,7 +3480,7 @@ func (a *app) pluginDrawer(c *ui.Context, p *pluginApp, pl *pluginPlayer, drawer
 				}
 				a.pluginDownloadAllPill(c.Key(prefix+"-drawer-download"), p, pl, displayIndices)
 			}
-			if len(pl.detail.Variants) > 1 {
+			if showVariants {
 				ui.Column(c.Key(prefix + "-variants")).Gap(8).Children(func() {
 					ui.Text(c, tl("多季 / 版本切换")).FontSize(12).FontWeight(boldWeight(600)).TextColor(pal.muted)
 					ui.Row(c).Gap(6).Wrap().Children(func() {
@@ -3456,7 +3543,7 @@ func (a *app) pluginDrawer(c *ui.Context, p *pluginApp, pl *pluginPlayer, drawer
 							pl.epGroup = 0
 						}
 					}
-					if canDownload && len(pl.detail.Variants) < 2 {
+					if canDownload && !showVariants {
 						download()
 					}
 				})
@@ -3568,12 +3655,24 @@ func (a *app) pluginDrawer(c *ui.Context, p *pluginApp, pl *pluginPlayer, drawer
 
 // pluginRelatedSection lists the works the plugin's detail names to watch next.
 func (a *app) pluginRelatedSection(c *ui.Context, p *pluginApp, pl *pluginPlayer, drawerW float32) {
-	if len(pl.detail.Related) == 0 {
+	cards := pl.detail.Related
+	if p.id == "emby" && len(cards) == 0 {
+		// Emby puts /Similar results in Variants, with the production year in
+		// Season. Match the Rex detail page: show work titles, not fake seasons.
+		for _, v := range pl.detail.Variants {
+			if v.ID == "" || v.ID == pl.card.ID {
+				continue
+			}
+			year, _ := strconv.Atoi(v.Season)
+			cards = append(cards, plugin.CatalogCard{ID: v.ID, Title: v.Title, PosterURL: v.PosterURL, Year: year, Remarks: v.Remarks})
+		}
+	}
+	if len(cards) == 0 {
 		return
 	}
 	const cols = 2
 	ui.Text(c, tl("相关推荐")).FontSize(12).FontWeight(boldWeight(600)).TextColor(pal.muted)
-	a.pluginCardGrid(c, p, "pl-"+p.id+"-related", pl.detail.Related, cols, (drawerW-24-barGutter-pluginPosterGap)/cols)
+	a.pluginCardGrid(c, p, "pl-"+p.id+"-related", cards, cols, (drawerW-24-barGutter-pluginPosterGap)/cols)
 }
 
 func (a *app) pluginStage(c *ui.Context, p *pluginApp, pl *pluginPlayer, attachFooter bool) {
@@ -3585,10 +3684,16 @@ func (a *app) pluginStage(c *ui.Context, p *pluginApp, pl *pluginPlayer, attachF
 	if a.theater && !pl.drawerOpen {
 		radius = 0
 	}
+	if p.id == "emby" {
+		radius = 0 // The Rex shell owns its outer corner; the video fills the stage.
+	}
 	isAudioStage := pl.isAudioStage()
 	box := ui.Box(c.Key(prefix + "-stage")).Grow(1).MinHeight(240).Clip().Background(ui.RGB(0, 0, 0))
+	var rexUI *embyRexPlayerUI
 	if p.id == "emby" {
 		box.MinHeight(0).MinWidth(0) // Fit the clipped Rex wrapper, even above a bottom drawer.
+		box.Label("播放器舞台")
+		rexUI = embyRexStageUI(box, pl)
 	}
 	if attachFooter && !a.theater {
 		box.Radius(8, 8, 0, 0)
@@ -3628,10 +3733,17 @@ func (a *app) pluginStage(c *ui.Context, p *pluginApp, pl *pluginPlayer, attachF
 		bounds := box.Bounds()
 		now := c.Now()
 		px, py, over := box.PointerPosition()
-		overBar := over && bounds.H > 0 && py >= bounds.H-96
+		barH := float32(96)
+		if rexUI != nil {
+			barH = embyRexTransportHeight(bounds.W, pl.isLive())
+		}
+		overBar := over && bounds.H > 0 && py >= bounds.H-barH
 		overOverlay := over && !a.clear && pl.hud.overlayHovered
 		pinned := pl.paused || pl.dragging || pl.errMsg != "" || isAudioStage ||
 			pl.skip.open || pl.lineOpen || pl.audioMenuOpen || pl.speedOpen || pl.volumeOpen || pl.subtitleOpen || pl.dmSettingsOpen || overBar || overOverlay
+		if rexUI != nil && rexUI.settingsOpen {
+			pinned = true
+		}
 		wantControls, hideIn := pl.hud.want(now, px, py, over, pinned)
 		a.clearStage = true
 		if hideIn > 0 {
@@ -3696,6 +3808,9 @@ func (a *app) pluginStage(c *ui.Context, p *pluginApp, pl *pluginPlayer, attachF
 		a.stageIndicator(c)
 		a.drawStageClock(c, a.fullScreen(), alpha)
 		subBottom := onOff(wantControls, float32(78), 28)
+		if rexUI != nil && wantControls {
+			subBottom = barH + 12
+		}
 		a.pluginSubtitleOverlay(c, p, pl, at, subBottom, bounds, wantControls)
 		a.syncAndDrawAISubtitle(c, prefix, pl.aiSubSource(), at, pl.paused, false, subBottom, bounds.H)
 
@@ -3703,7 +3818,9 @@ func (a *app) pluginStage(c *ui.Context, p *pluginApp, pl *pluginPlayer, attachF
 			ui.Box(c.Key(prefix + "-theater-drag")).Absolute().Top(0).Left(0).Right(0).Height(theaterDragH).DragWindow()
 		}
 		overlayHovered := false
-		if !a.clear && a.enlarged() {
+		if !a.clear && rexUI != nil {
+			overlayHovered = a.pluginEmbyRexStageHeader(c, p, pl, box, alpha, wantControls)
+		} else if !a.clear && a.enlarged() {
 			overlayHovered = a.pluginStageTopOverlay(c, p, pl, alpha, wantControls)
 		}
 		pl.hud.overlayHovered = overlayHovered
@@ -3711,7 +3828,11 @@ func (a *app) pluginStage(c *ui.Context, p *pluginApp, pl *pluginPlayer, attachF
 			c.After(controlsHideAfter)
 		}
 
-		a.pluginControls(c, p, pl, pl.currentPos(), dur, bounds.W, alpha, wantControls)
+		if rexUI != nil {
+			a.pluginEmbyRexControls(c, p, pl, rexUI, bounds, pl.currentPos(), dur, alpha, wantControls)
+		} else {
+			a.pluginControls(c, p, pl, pl.currentPos(), dur, bounds.W, alpha, wantControls)
+		}
 		if !overBar { // the seek bar's preview picture comes up there
 			a.pluginSkipButton(c, p, pl, at, dur)
 		}

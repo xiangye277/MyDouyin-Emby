@@ -121,17 +121,12 @@ export async function callAction(actionId: string, payload: Record<string, strin
 		t.Fatalf("SettingsSchema leaked password or lost HasSecret: %+v", schema.Sections[0].Fields[1])
 	}
 
-	// Verify 0600 file modes and exclusion of internal __* keys from kv.json.
+	// Verify private permissions (Windows ACLs, 0600 elsewhere) and exclusion
+	// of internal __* keys from kv.json.
 	secPath := filepath.Join(profile1, "emby_sec_demo-secrets.json")
 	kvPath := filepath.Join(profile1, "emby_sec_demo-kv.json")
 	for _, p := range []string{secPath, kvPath} {
-		info, statErr := os.Stat(p)
-		if statErr != nil {
-			t.Fatalf("expected persisted file %s: %v", p, statErr)
-		}
-		if perm := info.Mode().Perm(); perm != 0o600 {
-			t.Fatalf("file %s mode = %04o, want 0600", p, perm)
-		}
+		assertEmbyPrivateFile(t, p)
 	}
 	kvRaw, err := os.ReadFile(kvPath)
 	if err != nil {
@@ -357,15 +352,9 @@ export async function callAction(actionId: string, payload: Record<string, strin
 		}
 	}
 
-	// Verify 0600 mode on persisted origins file.
+	// Verify private permissions on the persisted origins file.
 	originsPath := filepath.Join(profileDir, "emby_dyn-origins.json")
-	info, err := os.Stat(originsPath)
-	if err != nil {
-		t.Fatalf("stat origins file: %v", err)
-	}
-	if info.Mode().Perm() != 0o600 {
-		t.Fatalf("origins file mode = %04o, want 0600", info.Mode().Perm())
-	}
+	assertEmbyPrivateFile(t, originsPath)
 
 	// Metadata and blocked literal IPs must be rejected at registration time.
 	for _, bad := range []string{

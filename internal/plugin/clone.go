@@ -358,7 +358,8 @@ func cloneCatalogCard(c CatalogCard) CatalogCard {
 	}
 	for _, s := range []*string{&out.ID, &out.WorkID, &out.Title, &out.ContentKind, &out.KindLabel, &out.Area, &out.Language,
 		&out.PosterURL, &out.BackdropURL, &out.Remarks, &out.Description, &out.Score, &out.CoverAspect, &out.Aspect, &out.AvatarURL,
-		&out.TMDBTitle, &out.TMDBID, &out.OriginalTitle, &out.EnglishTitle, &out.TitleLogoURL, &out.TMDBRating,
+		&out.TMDBTitle, &out.TMDBID, &out.SeriesTMDBID, &out.OriginalTitle, &out.EnglishTitle, &out.TitleLogoURL, &out.TMDBRating,
+		&out.IMDBID, &out.SeriesIMDBID, &out.DoubanID,
 		&out.AuthorID, &out.AuthorToken, &out.AuthorHandle, &out.AuthorVerified, &out.RepostedBy, &out.ReplyTo, &out.TimeText,
 		&out.PreviewURL, &out.PreviewURLKind} {
 		*s = strings.Clone(*s)
@@ -515,6 +516,55 @@ func cloneTagLinks(in []TagLink) []TagLink {
 	return out
 }
 
+func cloneWorkPeople(in []WorkPerson) []WorkPerson {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]WorkPerson, len(in))
+	for i, p := range in {
+		out[i] = WorkPerson{
+			ID:       strings.Clone(p.ID),
+			Name:     strings.Clone(p.Name),
+			Type:     strings.Clone(p.Type),
+			Role:     strings.Clone(p.Role),
+			ImageURL: strings.Clone(p.ImageURL),
+		}
+	}
+	return out
+}
+
+func cloneMediaSources(in []MediaSourceInfo) []MediaSourceInfo {
+	if in == nil {
+		return nil
+	}
+	out := make([]MediaSourceInfo, len(in))
+	for i, source := range in {
+		out[i] = source
+		out[i].ID, out[i].Label, out[i].Container = strings.Clone(source.ID), strings.Clone(source.Label), strings.Clone(source.Container)
+		for _, pair := range []struct{ src *bool; dst **bool }{
+			{source.SupportsDirectPlay, &out[i].SupportsDirectPlay},
+			{source.SupportsDirectStream, &out[i].SupportsDirectStream},
+			{source.SupportsTranscoding, &out[i].SupportsTranscoding},
+		} {
+			if pair.src != nil {
+				value := *pair.src
+				*pair.dst = &value
+			}
+		}
+		if source.Streams != nil {
+			out[i].Streams = make([]MediaStreamInfo, len(source.Streams))
+			copy(out[i].Streams, source.Streams)
+			for j := range out[i].Streams {
+				s := &out[i].Streams[j]
+				for _, value := range []*string{&s.Type, &s.Title, &s.Codec, &s.Language, &s.Profile, &s.VideoRange, &s.ColorPrimaries, &s.ColorSpace, &s.ColorTransfer, &s.ChannelLayout} {
+					*value = strings.Clone(*value)
+				}
+			}
+		}
+	}
+	return out
+}
+
 func cloneWorkDetail(wd WorkDetail) WorkDetail {
 	images := cloneGalleryImages(wd.Images)
 	var vars []SeasonVariant
@@ -532,7 +582,13 @@ func cloneWorkDetail(wd WorkDetail) WorkDetail {
 	}
 	return WorkDetail{
 		Card:                cloneCatalogCard(wd.Card),
+		MediaSources:        cloneMediaSources(wd.MediaSources),
+		DateCreated:         strings.Clone(wd.DateCreated),
 		Images:              images,
+		Backdrops:           cloneGalleryImages(wd.Backdrops),
+		People:              cloneWorkPeople(wd.People),
+		PremiereDate:        strings.Clone(wd.PremiereDate),
+		OfficialRating:      strings.Clone(wd.OfficialRating),
 		Description:         strings.Clone(wd.Description),
 		QuestionDesc:        strings.Clone(wd.QuestionDesc),
 		QuestionImages:      cloneGalleryImages(wd.QuestionImages),
@@ -606,6 +662,8 @@ func cloneAudioTracks(in []AudioTrack) []AudioTrack {
 func cloneEpisodeItem(ep EpisodeItem) EpisodeItem {
 	return EpisodeItem{
 		ID:              strings.Clone(ep.ID),
+		Description:     strings.Clone(ep.Description),
+		MediaSources:    cloneMediaSources(ep.MediaSources),
 		ThumbnailURL:    strings.Clone(ep.ThumbnailURL),
 		Number:          ep.Number,
 		Track:           strings.Clone(ep.Track),
@@ -641,6 +699,27 @@ func cloneEpisodePage(ep EpisodePage) EpisodePage {
 	}
 }
 
+func clonePlaybackMarkers(in *PlaybackMarkers) *PlaybackMarkers {
+	if in == nil {
+		return nil
+	}
+	out := *in
+	out.EpisodeID = strings.Clone(in.EpisodeID)
+	out.MediaSourceID = strings.Clone(in.MediaSourceID)
+	out.ConnectionID = strings.Clone(in.ConnectionID)
+	cloneTick := func(v *int64) *int64 {
+		if v == nil {
+			return nil
+		}
+		n := *v
+		return &n
+	}
+	out.IntroStartTicks = cloneTick(in.IntroStartTicks)
+	out.IntroEndTicks = cloneTick(in.IntroEndTicks)
+	out.CreditsStartTicks = cloneTick(in.CreditsStartTicks)
+	return &out
+}
+
 func cloneLineOption(lo LineOption) LineOption {
 	return LineOption{
 		ID:               strings.Clone(lo.ID),
@@ -655,6 +734,8 @@ func cloneLineOption(lo LineOption) LineOption {
 		Quality:          strings.Clone(lo.Quality),
 		MediaSourceID:    strings.Clone(lo.MediaSourceID),
 		PlaySessionID:    strings.Clone(lo.PlaySessionID),
+		DurationSec:      lo.DurationSec,
+		SkipMarkers:      clonePlaybackMarkers(lo.SkipMarkers),
 		Subtitles:        cloneSubtitleTracks(lo.Subtitles),
 		AudioTracks:      cloneAudioTracks(lo.AudioTracks),
 		MediaTransform:   lo.MediaTransform.Clone(),
@@ -710,6 +791,8 @@ func cloneResolvedStream(rs ResolvedStream) ResolvedStream {
 		DurationSec:         rs.DurationSec,
 		PlaySessionID:       strings.Clone(rs.PlaySessionID),
 		MediaSourceID:       strings.Clone(rs.MediaSourceID),
+		ConnectionID:        strings.Clone(rs.ConnectionID),
+		SkipMarkers:         clonePlaybackMarkers(rs.SkipMarkers),
 		PreviewSprites:      clonePreviewSprites(rs.PreviewSprites),
 		Storyboard:          clonePreviewSprites(rs.Storyboard),
 		Thumbnails:          clonePreviewSprites(rs.Thumbnails),

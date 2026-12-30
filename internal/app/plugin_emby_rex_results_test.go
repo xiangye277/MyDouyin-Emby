@@ -42,6 +42,9 @@ func rexResultsFocus(t *testing.T, env *pluginTestEnv, label string) {
 
 // Synthetic, non-contiguous indices exercise detail selection after filtering.
 func showRexResourceFixture(env *pluginTestEnv, p *pluginApp) {
+	// This fixture exercises the independently authenticated external gateway,
+	// not the new default embedded module registry.
+	p.rexResRemote, p.rexResSourceChosen = true, true
 	p.rexResLoaded = true
 	p.rexResJSON = []byte(`{"providers":[{"id":"a","name":"甲来源"},{"id":"b","name":"乙来源"}],"modules":[
 		{"index":2,"title":"样例甲","file":"a.test","providers":["a"],"functions":["sampleOne"]},

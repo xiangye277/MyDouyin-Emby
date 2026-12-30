@@ -29,9 +29,11 @@ type images struct {
 	m             map[string]*picture
 	slots         chan struct{} // downloads at once
 	soft          chan struct{}
-	decoding      chan struct{} // full-size source images being decoded at once
-	cacheDir      string        // optional bounded disk cache of scaled cover bytes
-	cacheKeep     int           // files kept there; 0 for coverCacheMaxFiles
+	decoding      chan struct{}   // full-size source images being decoded at once
+	cacheDir      string          // optional bounded disk cache of scaled cover bytes
+	cacheKeep     int             // files kept there; 0 for coverCacheMaxFiles
+	embyCache     *embyImageCache // opt-in only; other modes retain the legacy policy
+	embyLookups   chan struct{}   // local hits must not wait for network slots
 	frame         int
 	bytes         int
 	releasePixels bool        // true on GPU windows: drop CPU pixels after GPU upload
@@ -141,14 +143,20 @@ func (im *images) get(url string) *ui.Bitmap {
 // its longest side, keeping memory proportional to the display size.
 func (im *images) getSized(raw string, maxEdge int) *ui.Bitmap {
 	key := raw
-	if maxEdge == coverEdge || maxEdge == pictureEdge {
+	if im != nil && im.embyCache != nil {
+		key = embyImageVariantKey(raw, maxEdge)
+	} else if maxEdge == coverEdge || maxEdge == pictureEdge {
 		key = douyinCoverKey(raw)
 	}
 	return im.getKeyed(key, raw, maxEdge)
 }
 
 func (im *images) getSizedSoft(raw string, maxEdge int) *ui.Bitmap {
-	return im.show(im.picture(raw, raw, maxEdge, false, false, imageLaneSoft))
+	key := raw
+	if im != nil && im.embyCache != nil {
+		key = embyImageVariantKey(raw, maxEdge)
+	}
+	return im.show(im.picture(key, raw, maxEdge, false, false, imageLaneSoft))
 }
 
 // warm starts loading, on the soft lane, the picture getKeyed(key, url,
@@ -262,6 +270,17 @@ func (im *images) picture(key, url string, maxEdge int, motion, across bool, lan
 	}
 	p := im.m[key]
 	if p == nil {
+		if im.embyCache != nil && im.embyCache.dir != "" && !motion && !across && maxEdge <= wideCoverEdge {
+			select {
+			case im.embyLookups <- struct{}{}:
+			default:
+				return nil
+			}
+			p = &picture{url: url, loading: true, used: im.frame}
+			im.m[key] = p
+			go im.lookupEmbyPicture(key, url, p, maxEdge)
+			return nil
+		}
 		select {
 		case ch <- struct{}{}:
 		default:
@@ -269,7 +288,7 @@ func (im *images) picture(key, url string, maxEdge int, motion, across bool, lan
 		}
 		p = &picture{url: url, loading: true, used: im.frame}
 		im.m[key] = p
-		go im.load(key, url, p, maxEdge, motion, across, lane)
+		go im.loadWithCacheGeneration(key, url, p, maxEdge, motion, across, lane, im.embyCache.Generation())
 		return nil
 	}
 	p.used = im.frame
@@ -283,7 +302,7 @@ func (im *images) picture(key, url string, maxEdge int, motion, across bool, lan
 			return nil
 		}
 		p.loading, p.url = true, url
-		go im.load(key, url, p, maxEdge, motion, across, lane)
+		go im.loadWithCacheGeneration(key, url, p, maxEdge, motion, across, lane, im.embyCache.Generation())
 		return nil
 	}
 	return p
@@ -345,6 +364,10 @@ var pictureRetries = [...]time.Duration{2 * time.Second, 6 * time.Second, 20 * t
 var refusedPicture = regexp.MustCompile(`(?i)\b(?:http|media|image) 4(?:0[0-79]|1\d|2[0-46-8]|[3-9]\d)\b`)
 
 func (im *images) load(key, url string, p *picture, maxEdge int, motion, across bool, lane imageLane) {
+	im.loadWithCacheGeneration(key, url, p, maxEdge, motion, across, lane, im.embyCache.Generation())
+}
+
+func (im *images) loadWithCacheGeneration(key, url string, p *picture, maxEdge int, motion, across bool, lane imageLane, cacheGeneration uint64) {
 	var bmp *ui.Bitmap
 	var player *ui.VideoPlayer
 	var encoded []byte
@@ -375,10 +398,19 @@ func (im *images) load(key, url string, p *picture, maxEdge int, motion, across 
 			<-im.decoding
 		}
 	}
-	if lane == imageLaneSoft {
-		<-im.soft
-	} else {
-		<-im.slots
+	var writeCache func()
+	if err == nil && im.embyCache != nil && !motion && !across {
+		writeCache = im.embyCache.prepareWrite(url, maxEdge, encoded, cacheGeneration)
+	}
+	releaseLane := func() {
+		if lane == imageLaneSoft {
+			<-im.soft
+		} else {
+			<-im.slots
+		}
+	}
+	if writeCache == nil {
+		releaseLane()
 	}
 	im.post(func() {
 		if im.m[key] != p {
@@ -406,7 +438,12 @@ func (im *images) load(key, url string, p *picture, maxEdge int, motion, across 
 			im.bytes += p.bytes
 		}
 	})
-	if err == nil {
+	if writeCache != nil {
+		writeCache()
+		releaseLane()
+		im.post(func() {}) // a newly free network slot can admit the next visible miss
+	}
+	if err == nil && im.embyCache == nil {
 		queueCoverWrite(cacheDir, key, maxEdge, encoded, cmp.Or(im.cacheKeep, coverCacheMaxFiles))
 	}
 }

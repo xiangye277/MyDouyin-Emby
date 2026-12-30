@@ -110,11 +110,12 @@ func TestPluginEmbyPGSSubtitles(t *testing.T) {
 	}
 	pick := func(t *testing.T, env *pluginTestEnv, p *pluginApp, label string) {
 		t.Helper()
-		p.player.subtitleOpen = true
-		env.tt.Frame()
+		rexPlayerOpenSubtitleMenu(t, env)
 		if err := env.tt.Click(label); err != nil {
 			t.Fatalf("pick %s: %v; texts=%q", label, err, env.tt.Texts())
 		}
+		env.tt.Frame()
+		rexPlayerDismissMenus(env)
 	}
 
 	env, p, reopen := open(t, "zh-Hans")
@@ -125,12 +126,11 @@ func TestPluginEmbyPGSSubtitles(t *testing.T) {
 	shows(t, env, "opened again", false, true)
 	reopen("http://emby.local/master.m3u8")
 	shows(t, env, "服务器转码", false, false)
-	p.player.subtitleOpen = true
-	env.tt.Frame()
+	rexPlayerOpenSubtitleMenu(t, env)
 	if slices.ContainsFunc(env.tt.Texts(), func(s string) bool { return strings.Contains(s, "PGS") }) {
 		t.Fatalf("服务器转码 offers PGS: %q", env.tt.Texts())
 	}
-	p.player.subtitleOpen = false
+	rexPlayerDismissMenus(env)
 	reopen("http://emby.local/again.mkv")
 	shows(t, env, "back from it", false, true)
 	pick(t, env, p, "关闭字幕")

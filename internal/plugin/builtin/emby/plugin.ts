@@ -4,13 +4,18 @@ import {
   ActiveConnection,
   apiRoot,
   AuthMode,
+  assertCurrentConnection,
+  backdropImages,
   backdropUrl,
   buildApiUrl,
   buildEmbyHeaders,
   cacheItemSummary,
+  captureConnection,
   calcProgressPercent,
   ClientBlockedError,
   COMPAT_CLIENT_NAME,
+  connectionCacheKey,
+  connectionIdentity,
   disconnectAll,
   dropDraftSecretsForOtherServer,
   EmbyItem,
@@ -33,11 +38,13 @@ import {
   getLibraries,
   getOrCreateDeviceId,
   getPrefs,
+  isCurrentConnection,
   landscapeThumbUrl,
   normalizeBaseUrl,
   parseJSON,
   PlayStrategy,
   primaryPosterUrl,
+  RequestConnection,
   savedCredentials,
   SEC_DRAFT_API_KEY,
   SEC_DRAFT_PASSWORD,
@@ -49,9 +56,13 @@ import {
   testAndSaveConnection,
   TICKS_PER_SECOND,
   ticksToSec,
+  titleLogoUrl,
 } from "./api.ts";
 import { DanmakuItem, fetchDanmakuForItem } from "./danmu.ts";
-import { enrichItemWithTmdb } from "./tmdb.ts";
+import { enrichItemWithTmdb, TmdbEnrichment } from "./tmdb.ts";
+import { createLibraryMatcher, LibraryMatchRequest, nativeMovieDoubanID } from "./library_match.ts";
+import { createEmbyHomeFacets, EmbyHomeFacetRequest } from "./home_facets.ts";
+export { requestTMDB } from "./tmdb.ts";
 
 declare const host: {
   secretGet(key: string): string | undefined;
@@ -108,6 +119,10 @@ interface CatalogCard {
   score?: string;
   tmdb_title?: string;
   tmdb_id?: string;
+  series_tmdb_id?: string;
+  imdb_id?: string;
+  series_imdb_id?: string;
+  douban_id?: string;
   original_title?: string;
   english_title?: string;
   title_logo_url?: string;
@@ -137,6 +152,14 @@ interface FeedSection {
   cards: CatalogCard[];
 }
 
+interface WorkPerson {
+  id?: string;
+  name: string;
+  type?: string;
+  role?: string;
+  image_url?: string;
+}
+
 interface BrowseQuery {
   query?: string;
   kind?: string;
@@ -151,6 +174,8 @@ interface BrowseQuery {
 
 interface EpisodeItem {
   id: string;
+  description?: string;
+  media_sources?: MediaSourceInfo[];
   number: number;
   track?: string;
   key?: string;
@@ -162,6 +187,41 @@ interface EpisodeItem {
   position_sec?: number;
   progress_percent?: number;
   watched?: boolean;
+}
+
+interface MediaStreamInfo {
+  index: number;
+  type: string;
+  title?: string;
+  codec?: string;
+  language?: string;
+  profile?: string;
+  video_range?: string;
+  color_primaries?: string;
+  color_space?: string;
+  color_transfer?: string;
+  channel_layout?: string;
+  width?: number;
+  height?: number;
+  channels?: number;
+  sample_rate?: number;
+  bit_depth?: number;
+  bitrate?: number;
+  frame_rate?: number;
+  default?: boolean;
+}
+
+interface MediaSourceInfo {
+  id: string;
+  label?: string;
+  container?: string;
+  size_bytes?: number;
+  bitrate?: number;
+  duration_sec?: number;
+  supports_direct_play?: boolean;
+  supports_direct_stream?: boolean;
+  supports_transcoding?: boolean;
+  streams?: MediaStreamInfo[];
 }
 
 interface SubtitleTrack {
@@ -186,6 +246,16 @@ interface AudioTrack {
   default?: boolean;
 }
 
+interface PlaybackMarkers {
+  episode_id: string;
+  media_source_id: string;
+  connection_id: string;
+  duration_ticks: number;
+  intro_start_ticks?: number;
+  intro_end_ticks?: number;
+  credits_start_ticks?: number;
+}
+
 interface LineOption {
   id: string;
   provider_id: string;
@@ -197,12 +267,15 @@ interface LineOption {
   quality?: string;
   media_source_id?: string;
   play_session_id?: string;
+  duration_sec?: number;
+  skip_markers?: PlaybackMarkers;
   subtitles?: SubtitleTrack[];
   audio_tracks?: AudioTrack[];
 }
 
 interface PlayProgressEvent {
   event: string;
+  connection_id?: string;
   work_id?: string;
   episode_id?: string;
   episode_token?: string;
@@ -214,7 +287,41 @@ interface PlayProgressEvent {
 }
 
 const DEFAULT_ITEM_FIELDS =
-  "Overview,Genres,ProductionLocations,CommunityRating,OfficialRating,ProductionYear,PremiereDate,MediaSources,MediaStreams,UserData,People,ProviderIds,BackdropImageTags,ImageTags,ChildCount,RecursiveItemCount";
+  "Overview,OriginalTitle,Genres,ProductionLocations,CommunityRating,OfficialRating,ProductionYear,PremiereDate,DateCreated,MediaSources,MediaStreams,UserData,People,ProviderIds,BackdropImageTags,ImageTags,ChildCount,RecursiveItemCount";
+
+// Shelves need native metadata and quality badges, but not every playable
+// source's paths, tracks and stream metadata. Detail keeps the full fields.
+const HOME_ITEM_FIELDS =
+  "Overview,OriginalTitle,Genres,Studios,ProductionLocations,CommunityRating,OfficialRating,ProductionYear,PremiereDate,MediaStreams,UserData,People,ProviderIds,BackdropImageTags,ImageTags,ChildCount,RecursiveItemCount,RunTimeTicks";
+const HOME_LIBRARY_BATCH = 4;
+
+const libraryMatcher = createLibraryMatcher<CatalogCard>({
+  capture: captureConnection, current: assertCurrentConnection, libraries: getLibraries,
+  request: (conn, path, options) => embyRequest<EmbyItemsResponse>(conn, path, options),
+  mapCard: (conn, item) => mapEmbyItemToCard(conn, item, { cacheSummary: false }), fields: HOME_ITEM_FIELDS,
+});
+export async function matchLibraryItems(req: LibraryMatchRequest) { return libraryMatcher(req); }
+
+const homeFacets = createEmbyHomeFacets<CatalogCard>({
+  capture: captureConnection, current: assertCurrentConnection, libraries: getLibraries,
+  request: (conn, path, options) => embyRequest<EmbyItemsResponse>(conn, path, options),
+  mapCard: (conn, item) => mapEmbyItemToCard(conn, item, { cacheSummary: false }),
+  image: (conn, id, tag) => embyImageUrl(conn, id, "Primary", tag, 300), fields: HOME_ITEM_FIELDS,
+});
+export async function embyHomeFacets(req: EmbyHomeFacetRequest) { return homeFacets.load(req); }
+
+async function mapBounded<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    for (;;) {
+      const i = next++;
+      if (i >= items.length) break;
+      out[i] = await fn(items[i]);
+    }
+  }));
+  return out;
+}
 
 function collectionTypeBadge(ct: string): string {
   switch ((ct || "").toLowerCase()) {
@@ -354,14 +461,14 @@ function kindLabel(type?: string, genres?: string[]): string {
 // their series.
 async function fillSeriesGenres(conn: ActiveConnection, items: EmbyItem[]): Promise<void> {
   const episodes = items.filter((it) => it.Type === "Episode" && it.SeriesId && !it.Genres?.length);
-  const ids = [...new Set(episodes.map((ep) => ep.SeriesId!))].filter((id) => !getCachedItemSummary(id)?.Genres);
+  const ids = [...new Set(episodes.map((ep) => ep.SeriesId!))].filter((id) => !getCachedItemSummary(id, conn)?.Genres);
   if (ids.length > 0) {
     const resp = await embyRequest<EmbyItemsResponse>(conn, `/Users/${encodeURIComponent(conn.userId)}/Items`, {
-      query: { Ids: ids.join(","), Fields: DEFAULT_ITEM_FIELDS },
+      query: { Ids: ids.join(","), Fields: "Genres" },
     }).catch(() => null);
-    for (const series of Array.isArray(resp?.Items) ? resp!.Items! : []) cacheItemSummary(series);
+    for (const series of Array.isArray(resp?.Items) ? resp!.Items! : []) cacheItemSummary(series, conn);
   }
-  for (const ep of episodes) ep.Genres = getCachedItemSummary(ep.SeriesId!)?.Genres;
+  for (const ep of episodes) ep.Genres = getCachedItemSummary(ep.SeriesId!, conn)?.Genres;
 }
 
 // The host words an episode the same on every client. A host from before it did
@@ -372,8 +479,42 @@ function episodeLabel(ep: EmbyItem): string {
   return `${formatEpisodeCode(ep.ParentIndexNumber, ep.IndexNumber)} ${name}`.trim();
 }
 
-function mapEmbyItemToCard(conn: ActiveConnection, item: EmbyItem, opts?: { landscape?: boolean }): CatalogCard {
-  cacheItemSummary(item);
+function mapEmbyPeople(conn: ActiveConnection, item: EmbyItem): WorkPerson[] {
+  const people: WorkPerson[] = [];
+  const seen = new Set<string>();
+  for (const person of Array.isArray(item.People) ? item.People : []) {
+    if (!person || typeof person.Name !== "string") continue;
+    const name = person.Name.trim();
+    if (!name) continue;
+    const id = (person.Id || "").trim();
+    const type = (person.Type || "").trim();
+    const role = (person.Role || "").trim();
+    // Different people may share a name, and one person may hold several
+    // credits. Only collapse duplicate identities with the same credit.
+    const key = JSON.stringify([id ? "id" : "name", id || name, type, role]);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const imageTag = (person.PrimaryImageTag || "").trim();
+    people.push({
+      id: id || undefined,
+      name,
+      type: type || undefined,
+      role: role || undefined,
+      image_url: id && imageTag ? embyImageUrl(conn, id, "Primary", imageTag, 300) : undefined,
+    });
+  }
+  return people;
+}
+
+function embyIMDBID(item: EmbyItem | null): string {
+  const raw = item?.ProviderIds?.Imdb || item?.ProviderIds?.IMDb || item?.ProviderIds?.IMDB || item?.ProviderIds?.imdb;
+  if (typeof raw !== "string") return "";
+  const id = raw.trim().toLowerCase();
+  return /^tt[0-9]{7,10}$/.test(id) && !/^tt0+$/.test(id) ? id : "";
+}
+
+function mapEmbyItemToCard(conn: ActiveConnection, item: EmbyItem, opts?: { landscape?: boolean; cacheSummary?: boolean }): CatalogCard {
+  if (opts?.cacheSummary !== false) cacheItemSummary(item, conn);
 
   const isEpisode = item.Type === "Episode";
   const epLabel = isEpisode ? episodeLabel(item) : "";
@@ -442,10 +583,14 @@ function mapEmbyItemToCard(conn: ActiveConnection, item: EmbyItem, opts?: { land
     directors,
     poster_url: poster,
     backdrop_url: backdrop,
+    title_logo_url: titleLogoUrl(conn, item),
+    original_title: (item.OriginalTitle || "").trim(),
     remarks: remarkParts.join(" · "),
     description: (item.Overview || "").trim(),
     score: item.CommunityRating && item.CommunityRating > 0 ? item.CommunityRating.toFixed(1) : "",
     tmdb_id: (item.ProviderIds?.Tmdb || item.ProviderIds?.tmdb || "").trim(),
+    imdb_id: embyIMDBID(item),
+    douban_id: nativeMovieDoubanID(item),
     playable: item.Type !== "BoxSet",
     cover_aspect: opts?.landscape ? "16:9" : "2:3",
     progress_percent: pct,
@@ -515,7 +660,7 @@ function buildYearFilter(): FilterGroup {
 }
 
 async function getGenresForLibrary(conn: ActiveConnection, libId: string): Promise<string[]> {
-  const key = `genres:${libId}`;
+  const key = connectionCacheKey(conn, `genres:${libId}`);
   const cached = parseJSON<string[]>(host.cacheGet(key));
   if (Array.isArray(cached)) return cached;
   try {
@@ -532,6 +677,7 @@ async function getGenresForLibrary(conn: ActiveConnection, libId: string): Promi
       .map((g) => (g.Name || "").trim())
       .filter((name) => name !== "")
       .slice(0, 30);
+    assertCurrentConnection(conn);
     host.cacheSet(key, JSON.stringify(list));
     return list;
   } catch {
@@ -1039,7 +1185,7 @@ export async function logout() {
 }
 
 export async function channels(): Promise<ChannelSpec[]> {
-  const conn = getActiveConn();
+  const conn = captureConnection();
   if (!conn) {
     return [{ id: "home", title: "首页", kind: "shelves" }];
   }
@@ -1047,8 +1193,11 @@ export async function channels(): Promise<ChannelSpec[]> {
   const out: ChannelSpec[] = [{ id: "home", title: "首页", kind: "shelves" }];
   const enabledLibs = getLibraries().filter((l) => l.enabled);
 
-  for (const lib of enabledLibs) {
-    const genres = await getGenresForLibrary(conn, lib.id);
+  const genresByLibrary = await mapBounded(enabledLibs, HOME_LIBRARY_BATCH, (lib) => getGenresForLibrary(conn, lib.id));
+  assertCurrentConnection(conn);
+  for (let i = 0; i < enabledLibs.length; i++) {
+    const lib = enabledLibs[i];
+    const genres = genresByLibrary[i];
     out.push({
       id: `lib:${lib.id}`,
       title: lib.name,
@@ -1104,14 +1253,8 @@ function selectHeroCards(sections: FeedSection[]): CatalogCard[] {
   return heroCards;
 }
 
-export async function homeFeed(_cursor: string) {
-  const conn = getActiveConn();
-  if (!conn) {
-    return { sections: [], has_more: false };
-  }
-
+async function loadHomeRows(conn: RequestConnection, libraries: EmbyLibraryPref[], initial: boolean, fields: string, completeGenres: boolean): Promise<{ sections: FeedSection[]; seriesEpisodes: EmbyItem[] }> {
   const sections: FeedSection[] = [];
-  const enabledLibs = getLibraries().filter((l) => l.enabled);
   let failedRows = 0;
   const emptyUnlessBlocked = (e: unknown): EmbyItemsResponse => {
     if (e instanceof ClientBlockedError) throw e;
@@ -1119,18 +1262,38 @@ export async function homeFeed(_cursor: string) {
     return { Items: [] };
   };
 
-  const [resumeRes, nextUpRes] = await Promise.all([
-    embyRequest<EmbyItemsResponse>(conn, `/Users/${encodeURIComponent(conn.userId)}/Items/Resume`, {
-      query: { Limit: 12, Recursive: true, Fields: DEFAULT_ITEM_FIELDS, MediaTypes: "Video" },
-    }).catch(emptyUnlessBlocked),
-    embyRequest<EmbyItemsResponse>(conn, "/Shows/NextUp", {
-      query: { UserId: conn.userId, Limit: 12, Fields: DEFAULT_ITEM_FIELDS },
-    }).catch(emptyUnlessBlocked),
+  // Launch every independent row in the same phase. A slow Resume endpoint
+  // must not delay starting Latest, and the library fan-out remains bounded.
+  const [resumeRes, nextUpRes, latestResults] = await Promise.all([
+    initial ? embyRequest<EmbyItemsResponse>(conn, `/Users/${encodeURIComponent(conn.userId)}/Items/Resume`, {
+      query: { Limit: 12, Recursive: true, Fields: fields, MediaTypes: "Video" },
+    }).catch(emptyUnlessBlocked) : Promise.resolve({ Items: [] } as EmbyItemsResponse),
+    initial ? embyRequest<EmbyItemsResponse>(conn, "/Shows/NextUp", {
+      query: { UserId: conn.userId, Limit: 12, Fields: fields },
+    }).catch(emptyUnlessBlocked) : Promise.resolve({ Items: [] } as EmbyItemsResponse),
+    mapBounded(libraries, HOME_LIBRARY_BATCH, async (lib) => {
+      try {
+        const items = await embyRequest<EmbyItem[] | EmbyItemsResponse>(conn, `/Users/${encodeURIComponent(conn.userId)}/Items/Latest`, {
+          query: { ParentId: lib.id, Limit: 12, Fields: fields },
+        });
+        const list = Array.isArray(items) ? items : Array.isArray(items?.Items) ? items.Items : [];
+        if (fields.split(",").includes("Studios") && (Array.isArray(items) || Array.isArray(items?.Items))) homeFacets.observe(conn, lib.id, list);
+        return { lib, list };
+      } catch (e) {
+        emptyUnlessBlocked(e);
+        return { lib, list: [] as EmbyItem[] };
+      }
+    }),
   ]);
+  assertCurrentConnection(conn);
+  const requested = libraries.length + (initial ? 2 : 0);
+  if (requested > 0 && failedRows === requested) throw new Error("推荐服务暂时不可用，请检查服务器连接");
 
   const resumeItems = Array.isArray(resumeRes?.Items) ? resumeRes.Items : [];
   const nextUpItems = Array.isArray(nextUpRes?.Items) ? nextUpRes.Items : [];
-  await fillSeriesGenres(conn, [...resumeItems, ...nextUpItems]);
+  const allItems = [...resumeItems, ...nextUpItems, ...latestResults.flatMap((r) => r.list)];
+  if (completeGenres) await fillSeriesGenres(conn, allItems);
+  assertCurrentConnection(conn);
   if (resumeItems.length > 0) {
     sections.push({
       id: "resume",
@@ -1153,32 +1316,6 @@ export async function homeFeed(_cursor: string) {
     });
   }
 
-  const latestResults = await Promise.all(
-    enabledLibs.map(async (lib) => {
-      try {
-        const items = await embyRequest<EmbyItem[] | EmbyItemsResponse>(
-          conn,
-          `/Users/${encodeURIComponent(conn.userId)}/Items/Latest`,
-          {
-            query: {
-              ParentId: lib.id,
-              Limit: 12,
-              Fields: DEFAULT_ITEM_FIELDS,
-            },
-          },
-        );
-        const list = Array.isArray(items) ? items : Array.isArray(items?.Items) ? items.Items : [];
-        return { lib, list };
-      } catch (e) {
-        emptyUnlessBlocked(e);
-        return { lib, list: [] as EmbyItem[] };
-      }
-    }),
-  );
-
-  // An outage is not an empty library. Let the desktop keep its last snapshot.
-  if (failedRows === enabledLibs.length + 2) throw new Error("推荐服务暂时不可用，请检查服务器连接");
-  await fillSeriesGenres(conn, latestResults.flatMap((r) => r.list));
   for (const { lib, list } of latestResults) {
     if (list.length === 0) continue;
     sections.push({
@@ -1191,40 +1328,147 @@ export async function homeFeed(_cursor: string) {
     });
   }
 
+  const seenEpisodes = new Set<string>();
+  const seriesEpisodes = allItems.filter((item) => {
+    if (item.Type !== "Episode" || !item.SeriesId || item.Genres?.length || !item.Id || seenEpisodes.has(item.Id)) return false;
+    seenEpisodes.add(item.Id);
+    return true;
+  }).map((item) => ({ Id: item.Id, Name: "", Type: "Episode", SeriesId: item.SeriesId }));
+  return { sections, seriesEpisodes };
+}
+
+async function enrichHomeCards(conn: RequestConnection, heroCards: CatalogCard[]): Promise<CatalogCard[]> {
   const prefs = getPrefs();
-  const heroCards = selectHeroCards(sections);
-  await Promise.all(
-    heroCards.map(async (card) => {
+  await mapBounded(heroCards, HOME_LIBRARY_BATCH, async (card) => {
       try {
         const full = await embyRequest<EmbyItem>(
           conn,
           `/Users/${encodeURIComponent(conn.userId)}/Items/${encodeURIComponent(card.id)}`,
           { query: { Fields: DEFAULT_ITEM_FIELDS } },
         );
-        if (!full) return;
-        const tmdb = await enrichItemWithTmdb(full, prefs);
+        if (!full || full.Id !== card.id) return;
+        const summary = getCachedItemSummary(card.id, conn);
+        const merged: EmbyItem = {
+          ...summary,
+          ...full,
+          ImageTags: { ...summary?.ImageTags, ...full.ImageTags },
+        };
+        // Use the full Emby metadata even when TMDB is not configured or is
+        // unavailable. The card object remains the one selected by the shelf.
+        Object.assign(card, mapEmbyItemToCard(conn, merged));
+        const tmdb = await enrichItemWithTmdb(merged, prefs);
+        assertCurrentConnection(conn);
         if (!tmdb) return;
-        if (tmdb.tmdbId) card.tmdb_id = tmdb.tmdbId;
+        if (!card.tmdb_id && tmdb.tmdbId) card.tmdb_id = tmdb.tmdbId;
         if (tmdb.localizedTitle) card.tmdb_title = tmdb.localizedTitle;
-        if (tmdb.originalTitle) card.original_title = tmdb.originalTitle;
+        if (!card.original_title && tmdb.originalTitle) card.original_title = tmdb.originalTitle;
         if (tmdb.englishTitle) card.english_title = tmdb.englishTitle;
-        if (tmdb.titleLogoUrl) card.title_logo_url = tmdb.titleLogoUrl;
+        if (!card.title_logo_url && tmdb.titleLogoUrl) card.title_logo_url = tmdb.titleLogoUrl;
         if (tmdb.platforms && tmdb.platforms.length > 0) card.platforms = tmdb.platforms;
         if (tmdb.communityRating) card.tmdb_rating = tmdb.communityRating.toFixed(1);
         if (!card.description && tmdb.overview) card.description = tmdb.overview;
       } catch {
         // A single failed TMDB lookup must not break the home feed.
       }
-    }),
-  );
+    });
+  assertCurrentConnection(conn);
+  return heroCards;
+}
 
+// The legacy hook remains complete for clients without the staged capability.
+export async function homeFeed(_cursor: string) {
+  const conn = captureConnection();
+  if (!conn) return { sections: [], has_more: false };
+  const { sections } = await loadHomeRows(conn, getLibraries().filter((l) => l.enabled), true, DEFAULT_ITEM_FIELDS, true);
+  await enrichHomeCards(conn, selectHeroCards(sections));
   return { sections, has_more: false };
+}
+
+interface EnrichmentRequest {
+  scope: string;
+  ids: string[];
+  series_episode_ids?: string[];
+}
+
+function enrichmentConnection(req: EnrichmentRequest, detail = false): RequestConnection {
+  const conn = captureConnection();
+  if (!conn || !req || req.scope !== conn.requestScope) throw new Error("Emby 连接已更改，请重新加载");
+  const ids = req.ids || [];
+  const episodeIDs = req.series_episode_ids || [];
+  if (!Array.isArray(ids) || !Array.isArray(episodeIDs) || ids.length + episodeIDs.length < 1 || ids.length > 7 || episodeIDs.length > 72 ||
+      (detail && (ids.length !== 1 || episodeIDs.length !== 0)) || [...ids, ...episodeIDs].some((id) => typeof id !== "string" || !id.trim() || id !== id.trim() || id.length > 1024)) {
+    throw new Error("无效的元数据请求");
+  }
+  return conn;
+}
+
+export async function baseHomeFeed(cursor: string) {
+  const conn = captureConnection();
+  if (!conn) return { feed: { sections: [], has_more: false }, enrichment: { scope: "", ids: [] } };
+  const libraries = getLibraries().filter((l) => l.enabled);
+  const libraryIDs = libraries.map((l) => l.id);
+  let offset = 0;
+  if (cursor) {
+    const parsed = cursor.length <= 16384 ? parseJSON<{ scope: string; offset: number; libraries: string[] }>(cursor) : null;
+    if (!parsed || parsed.scope !== conn.requestScope || !Number.isInteger(parsed.offset) || parsed.offset < 0 ||
+        parsed.offset >= libraries.length || JSON.stringify(parsed.libraries) !== JSON.stringify(libraryIDs)) {
+      throw new Error("媒体库已更改，请刷新首页");
+    }
+    offset = parsed.offset;
+  }
+  const batch = libraries.slice(offset, offset + HOME_LIBRARY_BATCH);
+  const { sections, seriesEpisodes } = await loadHomeRows(conn, batch, !cursor, HOME_ITEM_FIELDS, false);
+  const episodeIDs = seriesEpisodes.map((item) => item.Id).slice(0, 72);
+  if (episodeIDs.length > 0) {
+    host.cacheSet(connectionCacheKey(conn, `home-episodes:${JSON.stringify(episodeIDs)}`), JSON.stringify(seriesEpisodes.slice(0, 72)));
+  }
+  const next = offset + batch.length;
+  const hasMore = next < libraries.length;
+  return {
+    feed: { sections, has_more: hasMore, next_cursor: hasMore ? JSON.stringify({ scope: conn.requestScope, offset: next, libraries: libraryIDs }) : "" },
+    enrichment: { scope: conn.requestScope, ids: selectHeroCards(sections).map((card) => card.id), series_episode_ids: episodeIDs },
+  };
+}
+
+export async function enrichHome(req: EnrichmentRequest): Promise<CatalogCard[]> {
+  const conn = enrichmentConnection(req);
+  const cards = [...new Set(req.ids || [])].map((id) => {
+    const item = getCachedItemSummary(id, conn) || { Id: id, Name: "" };
+    return mapEmbyItemToCard(conn, item);
+  });
+  const [heroes, episodes] = await Promise.all([
+    enrichHomeCards(conn, cards),
+    enrichHomeEpisodeGenres(conn, req.series_episode_ids || []),
+  ]);
+  assertCurrentConnection(conn);
+  return [...heroes, ...episodes];
+}
+
+async function enrichHomeEpisodeGenres(conn: RequestConnection, episodeIDs: string[]): Promise<CatalogCard[]> {
+  if (episodeIDs.length === 0) return [];
+  const ids = [...new Set(episodeIDs)];
+  const cached = parseJSON<EmbyItem[]>(host.cacheGet(connectionCacheKey(conn, `home-episodes:${JSON.stringify(episodeIDs)}`)));
+  const items = (Array.isArray(cached) ? cached : []).filter((item) => ids.includes(item.Id) && item.Type === "Episode" && item.SeriesId);
+  const found = new Set(items.map((item) => item.Id));
+  const missing = ids.filter((id) => !found.has(id));
+  if (missing.length > 0) {
+    // Cache pressure can evict a base page. Recover all missing episode
+    // identities together, never one request (or TMDB lookup) per episode.
+    const resp = await embyRequest<EmbyItemsResponse>(conn, `/Users/${encodeURIComponent(conn.userId)}/Items`, {
+      query: { Ids: missing.join(","), Fields: "Genres" },
+    }).catch(() => null);
+    items.push(...(Array.isArray(resp?.Items) ? resp.Items : []).filter((item) => missing.includes(item.Id) && item.Type === "Episode" && item.SeriesId));
+  }
+  await fillSeriesGenres(conn, items);
+  assertCurrentConnection(conn);
+  // A narrow patch cannot replace the episode's title, artwork or progress.
+  return items.map((item) => ({ id: item.Id, title: "", genres: item.Genres || [], kind_label: kindLabel(item.Type, item.Genres) }));
 }
 
 export async function browseCatalog(q: BrowseQuery) {
   const page = Math.max(1, Math.trunc(q?.page || 1));
   const limit = Math.max(1, Math.min(100, Math.trunc(q?.limit || 24)));
-  const conn = getActiveConn();
+  const conn = captureConnection();
   if (!conn) {
     return { cards: [], page, has_more: false };
   }
@@ -1368,7 +1612,7 @@ export async function browseCatalog(q: BrowseQuery) {
 }
 
 export async function suggest(prefix: string) {
-  const conn = getActiveConn();
+  const conn = captureConnection();
   const term = (prefix || "").trim();
   if (!conn || !term) return [];
 
@@ -1411,7 +1655,7 @@ export async function suggest(prefix: string) {
 }
 
 export async function detail(itemId: string) {
-  const conn = getActiveConn();
+  const conn = captureConnection();
   if (!conn) {
     throw new Error("请先在设置中连接 Emby 服务器");
   }
@@ -1421,11 +1665,63 @@ export async function detail(itemId: string) {
   const item = await embyRequest<EmbyItem>(conn, `/Users/${encodeURIComponent(conn.userId)}/Items/${encodeURIComponent(id)}`, {
     query: { Fields: DEFAULT_ITEM_FIELDS },
   });
-  cacheItemSummary(item);
+  cacheItemSummary(item, conn);
 
+  return completeDetail(conn, item);
+}
+
+export async function baseDetail(itemId: string) {
+  const conn = captureConnection();
+  if (!conn) throw new Error("请先在设置中连接 Emby 服务器");
+  const id = (itemId || "").trim();
+  if (!id) throw new Error("缺少影片 ID");
+  const item = await embyRequest<EmbyItem>(conn, `/Users/${encodeURIComponent(conn.userId)}/Items/${encodeURIComponent(id)}`, {
+    query: { Fields: DEFAULT_ITEM_FIELDS },
+  });
+  if (!item || item.Id !== id) throw new Error("影片资料暂时不可用");
+  cacheItemSummary(item, conn);
+  // Separate from shelf summaries, which may be refreshed while enrichment is
+  // pending. The continuation never needs to repeat the base item request.
+  host.cacheSet(connectionCacheKey(conn, `detail-base:${id}`), JSON.stringify(item));
+  return {
+    detail: buildDetail(conn, item, null, { Items: [] }, item.RecursiveItemCount || item.ChildCount || 0),
+    enrichment: { scope: conn.requestScope, ids: [id] },
+  };
+}
+
+export async function enrichDetail(req: EnrichmentRequest) {
+  const conn = enrichmentConnection(req, true);
+  const id = req.ids[0];
+  let item = parseJSON<EmbyItem>(host.cacheGet(connectionCacheKey(conn, `detail-base:${id}`)));
+  if (!item || item.Id !== id) {
+    item = await embyRequest<EmbyItem>(conn, `/Users/${encodeURIComponent(conn.userId)}/Items/${encodeURIComponent(id)}`, {
+      query: { Fields: DEFAULT_ITEM_FIELDS },
+    });
+  }
+  return completeDetail(conn, item);
+}
+
+async function completeDetail(conn: RequestConnection, item: EmbyItem) {
+  const id = item.Id;
   const prefs = getPrefs();
-  const [tmdb, related] = await Promise.all([
-    enrichItemWithTmdb(item, prefs),
+  const isChild = item.Type === "Episode" || item.Type === "Season";
+  // Keep the existing episode-parent request, and share its promise with the
+  // optional metadata branch. A season may use an already cached parent; it
+  // never starts an extra Emby lookup merely to guess a TV metadata identity.
+  const seriesRequest = item.Type === "Episode" && item.SeriesId
+    ? embyRequest<EmbyItem>(conn, `/Users/${encodeURIComponent(conn.userId)}/Items/${encodeURIComponent(item.SeriesId)}`, {
+        query: { Fields: HOME_ITEM_FIELDS },
+      }).catch(() => null)
+    : Promise.resolve(isChild && item.SeriesId ? getCachedItemSummary(item.SeriesId, conn) : null);
+  const metadataRequest = isChild
+    ? seriesRequest.then((parent) => {
+        if (!parent || parent.Type !== "Series" || parent.Id !== item.SeriesId) return null;
+        assertCurrentConnection(conn);
+        return enrichItemWithTmdb(parent, prefs);
+      })
+    : enrichItemWithTmdb(item, prefs);
+  const [tmdb, related, series] = await Promise.all([
+    metadataRequest,
     item.Type === "BoxSet"
       ? embyRequest<EmbyItemsResponse>(conn, `/Users/${encodeURIComponent(conn.userId)}/Items`, {
           query: { ParentId: id, Fields: DEFAULT_ITEM_FIELDS },
@@ -1433,27 +1729,97 @@ export async function detail(itemId: string) {
       : embyRequest<EmbyItemsResponse>(conn, `/Items/${encodeURIComponent(id)}/Similar`, {
           query: { UserId: conn.userId, Limit: 12, Fields: DEFAULT_ITEM_FIELDS },
         }).catch(() => ({ Items: [] })),
+    seriesRequest,
   ]);
+  assertCurrentConnection(conn);
 
   let totalCount = item.RecursiveItemCount || item.ChildCount || 0;
-  if (item.Type === "Episode" && item.SeriesId) {
-    const series = await embyRequest<EmbyItem>(conn, `/Users/${encodeURIComponent(conn.userId)}/Items/${encodeURIComponent(item.SeriesId)}`, {
-      query: { Fields: DEFAULT_ITEM_FIELDS },
-    }).catch(() => null);
-    if (series) {
-      totalCount = series.RecursiveItemCount || series.ChildCount || totalCount;
-      if (!item.Genres?.length) item.Genres = series.Genres;
-    }
+  if (series?.Type === "Series" && series.Id === item.SeriesId) {
+    totalCount = series.RecursiveItemCount || series.ChildCount || totalCount;
+    if (!item.Genres?.length) item.Genres = series.Genres;
   }
+  // Parent artwork/platforms are valid fallbacks, but its title, plot and TMDB
+  // identity must not become the episode/season's own native metadata.
+  const detailEnrichment = isChild && tmdb
+    ? { backdropUrl: tmdb.backdropUrl, titleLogoUrl: tmdb.titleLogoUrl, platforms: tmdb.platforms }
+    : tmdb;
+  const detail = buildDetail(conn, item, detailEnrichment, related, totalCount);
+  // Episode TMDB ids are not series ids. Reuse the parent request already made
+  // above, without overwriting the episode's own provider identity or guessing.
+  const seriesTMDB = (series?.ProviderIds?.Tmdb || series?.ProviderIds?.tmdb || "").trim();
+  const seriesTMDBNumber = Number(seriesTMDB);
+  if (isChild && series?.Type === "Series" && series.Id === item.SeriesId &&
+      /^[0-9]+$/.test(seriesTMDB) && Number.isSafeInteger(seriesTMDBNumber) && seriesTMDBNumber > 0 && seriesTMDBNumber <= 4294967295) {
+    detail.card.series_tmdb_id = String(seriesTMDBNumber);
+  }
+  if (isChild && series?.Type === "Series" && series.Id === item.SeriesId) {
+    detail.card.series_imdb_id = embyIMDBID(series);
+  }
+  return detail;
+}
 
-  const card = mapEmbyItemToCard(conn, item, { landscape: false });
+// Pure metadata projection. Never copy Name/Path/DeliveryUrl or ask PlaybackInfo
+// merely to display sources. Unknown numeric/boolean fields stay absent.
+function mediaInfoNumber(value: unknown, max = Number.MAX_SAFE_INTEGER, integer = true): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 && value <= max && (!integer || Number.isSafeInteger(value)) ? value : undefined;
+}
+
+function mediaInfoText(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const text = value.trim();
+  if (!text || text.length > 160 || /[\x00-\x1f\x7f]|:\/\/|[\\/]|api[_-]?key|token=|password=|MediaSourceId=/i.test(text)) return undefined;
+  return text;
+}
+
+function mediaInfoDate(value: unknown): string | undefined {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}(?:T[\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?$/.test(value.trim())) return undefined;
+  return Number.isFinite(Date.parse(value)) ? value.trim() : undefined;
+}
+
+function mediaSourceInfo(item: EmbyItem): MediaSourceInfo[] {
+  const seen = new Set<string>();
+  return (Array.isArray(item.MediaSources) ? item.MediaSources : []).slice(0, 64).flatMap((source) => {
+    const id = typeof source?.Id === "string" ? source.Id.trim() : "";
+    if (!id || id.length > 1024 || seen.has(id)) return [];
+    seen.add(id);
+    const streams: MediaStreamInfo[] = (Array.isArray(source.MediaStreams) ? source.MediaStreams : []).slice(0, 128).flatMap((stream) => {
+      if (!stream || !["Video", "Audio", "Subtitle"].includes(stream.Type) || !Number.isSafeInteger(stream.Index) || stream.Index < 0 || stream.Index > 65535) return [];
+      return [{
+        index: stream.Index, type: stream.Type,
+        title: mediaInfoText(stream.DisplayTitle) || mediaInfoText(stream.Title),
+        codec: mediaInfoText(stream.Codec), language: mediaInfoText(stream.Language), profile: mediaInfoText(stream.Profile),
+        video_range: mediaInfoText(stream.VideoRangeType) || mediaInfoText(stream.VideoRange),
+        color_primaries: mediaInfoText(stream.ColorPrimaries), color_space: mediaInfoText(stream.ColorSpace), color_transfer: mediaInfoText(stream.ColorTransfer),
+        channel_layout: mediaInfoText(stream.ChannelLayout), width: mediaInfoNumber(stream.Width, 32768), height: mediaInfoNumber(stream.Height, 32768),
+        channels: mediaInfoNumber(stream.Channels, 256), sample_rate: mediaInfoNumber(stream.SampleRate, 1000000), bit_depth: mediaInfoNumber(stream.BitDepth, 128),
+        bitrate: mediaInfoNumber(stream.BitRate), frame_rate: mediaInfoNumber(stream.AverageFrameRate, 1000, false) || mediaInfoNumber(stream.RealFrameRate, 1000, false),
+        default: typeof stream.IsDefault === "boolean" ? stream.IsDefault : undefined,
+      }];
+    });
+    const video = streams.find((stream) => stream.type === "Video");
+    const label = video ? [video.width && video.height ? `${video.width}×${video.height}` : "", video.video_range, video.codec?.toUpperCase()].filter(Boolean).join(" · ") : "";
+    return [{
+      id, label, container: mediaInfoText(source.Container), size_bytes: mediaInfoNumber(source.Size), bitrate: mediaInfoNumber(source.Bitrate),
+      duration_sec: mediaInfoNumber(source.RunTimeTicks) ? ticksToSec(source.RunTimeTicks) : undefined,
+      supports_direct_play: typeof source.SupportsDirectPlay === "boolean" ? source.SupportsDirectPlay : undefined,
+      supports_direct_stream: typeof source.SupportsDirectStream === "boolean" ? source.SupportsDirectStream : undefined,
+      supports_transcoding: typeof source.SupportsTranscoding === "boolean" ? source.SupportsTranscoding : undefined,
+      streams,
+    }];
+  });
+}
+
+function buildDetail(conn: ActiveConnection, item: EmbyItem, tmdb: TmdbEnrichment | null, related: EmbyItemsResponse, totalCount: number) {
+  // Base loading already cached this item. Optional sources may finish after a
+  // newer progress refresh; rendering old metadata must not rewrite UserData.
+  const card = mapEmbyItemToCard(conn, item, { landscape: false, cacheSummary: false });
   if (tmdb) {
     if (tmdb.tmdbId && !card.tmdb_id) card.tmdb_id = tmdb.tmdbId;
     if (tmdb.localizedTitle) card.tmdb_title = tmdb.localizedTitle;
-    if (tmdb.originalTitle) card.original_title = tmdb.originalTitle;
+    if (!card.original_title && tmdb.originalTitle) card.original_title = tmdb.originalTitle;
     if (tmdb.englishTitle) card.english_title = tmdb.englishTitle;
-  if (tmdb.titleLogoUrl) card.title_logo_url = tmdb.titleLogoUrl;
-  if (tmdb.platforms && tmdb.platforms.length > 0) card.platforms = tmdb.platforms;
+    if (!card.title_logo_url && tmdb.titleLogoUrl) card.title_logo_url = tmdb.titleLogoUrl;
+    if (tmdb.platforms && tmdb.platforms.length > 0) card.platforms = tmdb.platforms;
     if (tmdb.communityRating) card.tmdb_rating = tmdb.communityRating.toFixed(1);
     if (!card.backdrop_url && tmdb.backdropUrl) {
       card.backdrop_url = tmdb.backdropUrl;
@@ -1472,10 +1838,11 @@ export async function detail(itemId: string) {
     }
   }
 
+  const people = mapEmbyPeople(conn, item);
   const tags: Array<{ label: string; namespace?: string; action?: string; query?: string; param?: string }> = [];
   const seenTag = new Set<string>();
   const addTag = (label: string, namespace: string, param?: string) => {
-    const key = `${namespace}:${label}`;
+    const key = `${namespace}:${param || label}`;
     if (!label || seenTag.has(key)) return;
     seenTag.add(key);
     tags.push({
@@ -1490,11 +1857,10 @@ export async function detail(itemId: string) {
   for (const g of card.genres || []) {
     addTag(g, "genre");
   }
-  if (Array.isArray(item.People) && item.People.length > 0) {
-    for (const p of item.People.slice(0, 16)) {
-      if (!p || !p.Name) continue;
-      const ns = p.Type === "Director" ? "director" : "actor";
-      addTag(p.Name, ns, p.Id ? `person:${p.Id}` : undefined);
+  if (people.length > 0) {
+    for (const p of people.slice(0, 16)) {
+      const ns = p.type === "Director" ? "director" : p.type === "Actor" ? "actor" : "person";
+      addTag(p.name, ns, p.id ? `person:${p.id}` : undefined);
     }
   } else {
     for (const d of card.directors || []) addTag(d, "director");
@@ -1520,10 +1886,17 @@ export async function detail(itemId: string) {
   return {
     card,
     description: card.description,
+    people,
+    premiere_date: (item.PremiereDate || "").trim(),
+    official_rating: (item.OfficialRating || "").trim(),
+    media_sources: mediaSourceInfo(item),
+    date_created: mediaInfoDate(item.DateCreated),
+    backdrops: backdropImages(conn, item),
     current_episode_count: totalCount,
     total_episode_count: totalCount,
     episode_progress_text: episodeProgressText,
     variants,
+    related: relatedItems.map((rel) => mapEmbyItemToCard(conn, rel)),
     tags,
     social: {
       collected: Boolean(item.UserData?.IsFavorite),
@@ -1539,22 +1912,23 @@ function episodeThumbnail(conn: ActiveConnection, ep: EmbyItem): string {
 }
 
 export async function allEpisodes(itemId: string): Promise<EpisodeItem[]> {
-  const conn = getActiveConn();
+  const conn = captureConnection();
   if (!conn) return [];
   const id = (itemId || "").trim();
   if (!id) return [];
 
-  let item = getCachedItemSummary(id);
-  if (!item || !item.Type) {
+  let item = getCachedItemSummary(id, conn);
+  if (!item || !item.Type || (item.Type !== "Series" && item.Type !== "BoxSet" && !Array.isArray(item.MediaSources))) {
     item = await embyRequest<EmbyItem>(conn, `/Users/${encodeURIComponent(conn.userId)}/Items/${encodeURIComponent(id)}`, {
       query: { Fields: DEFAULT_ITEM_FIELDS },
     });
-    cacheItemSummary(item);
+    cacheItemSummary(item, conn);
   }
 
   if (item.Type === "Episode" && item.SeriesId) {
     // A list without this episode would start the player on another one.
     const all = await allEpisodes(item.SeriesId).catch(() => []);
+    assertCurrentConnection(conn);
     if (all.some((ep) => ep.id === id)) return all;
   }
 
@@ -1570,6 +1944,7 @@ export async function allEpisodes(itemId: string): Promise<EpisodeItem[]> {
         },
       }),
     ]);
+    assertCurrentConnection(conn);
 
     const seasonNameById = new Map<string, string>();
     const seasonNameByNum = new Map<number, string>();
@@ -1585,7 +1960,7 @@ export async function allEpisodes(itemId: string): Promise<EpisodeItem[]> {
     const out: EpisodeItem[] = eps.map((ep, idx) => {
       if (!ep.SeriesName && item!.Name) ep.SeriesName = item!.Name;
       if (!ep.SeriesId) ep.SeriesId = id;
-      cacheItemSummary(ep);
+      cacheItemSummary(ep, conn);
       episodeOrder.push(ep.Id);
 
       const sNum = ep.ParentIndexNumber ?? 1;
@@ -1608,6 +1983,8 @@ export async function allEpisodes(itemId: string): Promise<EpisodeItem[]> {
         key: formatEpisodeCode(sNum, eNum),
         title: episodeLabel(ep),
         token: ep.Id,
+        description: (ep.Overview || "").trim(),
+        media_sources: mediaSourceInfo(ep),
         thumbnail_url: episodeThumbnail(conn, ep),
         playback_count: Array.isArray(ep.MediaSources) && ep.MediaSources.length > 0 ? ep.MediaSources.length : 1,
         duration_sec: durSec,
@@ -1618,7 +1995,8 @@ export async function allEpisodes(itemId: string): Promise<EpisodeItem[]> {
     });
 
     if (episodeOrder.length > 0) {
-      host.cacheSet(`series_eps:${id}`, JSON.stringify(episodeOrder));
+      assertCurrentConnection(conn);
+      host.cacheSet(connectionCacheKey(conn, `series_eps:${id}`), JSON.stringify(episodeOrder));
     }
     return out;
   }
@@ -1629,7 +2007,7 @@ export async function allEpisodes(itemId: string): Promise<EpisodeItem[]> {
     });
     const children = Array.isArray(childrenResp?.Items) ? childrenResp.Items : [];
     return children.map((child, idx) => {
-      cacheItemSummary(child);
+      cacheItemSummary(child, conn);
       const durTicks = child.RunTimeTicks || child.MediaSources?.[0]?.RunTimeTicks;
       return {
         id: child.Id,
@@ -1637,6 +2015,8 @@ export async function allEpisodes(itemId: string): Promise<EpisodeItem[]> {
         track: item!.Name || "合集",
         title: child.Name || "正片",
         token: child.Id,
+        description: (child.Overview || "").trim(),
+        media_sources: mediaSourceInfo(child),
         playback_count: Array.isArray(child.MediaSources) && child.MediaSources.length > 0 ? child.MediaSources.length : 1,
         duration_sec: ticksToSec(durTicks),
         position_sec: ticksToSec(child.UserData?.PlaybackPositionTicks),
@@ -1656,6 +2036,8 @@ export async function allEpisodes(itemId: string): Promise<EpisodeItem[]> {
       key: item.Type === "Episode" ? formatEpisodeCode(item.ParentIndexNumber, item.IndexNumber) : "movie",
       title: item.Type === "Episode" ? episodeLabel(item) : "正片",
       token: item.Id,
+      description: (item.Overview || "").trim(),
+      media_sources: mediaSourceInfo(item),
       thumbnail_url: item.Type === "Episode" ? episodeThumbnail(conn, item) : undefined,
       playback_count: Array.isArray(item.MediaSources) && item.MediaSources.length > 0 ? item.MediaSources.length : 1,
       duration_sec: ticksToSec(durTicks),
@@ -2042,8 +2424,8 @@ function extractAudioTracks(
     lang: s.Language || "",
     codec: (s.Codec || "").toUpperCase(),
     channels: s.Channels || 0,
-    stream_url: buildHlsUrl(conn, itemId, ms, playSessionId, token, s.Index, limit, false),
-    transcoded: true,
+    stream_url: ms.SupportsTranscoding === false ? "" : buildHlsUrl(conn, itemId, ms, playSessionId, token, s.Index, limit, false),
+    transcoded: ms.SupportsTranscoding !== false,
     default: idx === chosenIdx,
   }));
 
@@ -2057,34 +2439,105 @@ function parsePreferredAudioIndex(preferredProviderID: string): number | undefin
   return Number.isFinite(n) ? n : undefined;
 }
 
+// Source IDs are opaque. Canonical selection percent-encodes the entire ID so
+// colons/slashes in a source cannot become an audio selector or display label.
+function parsePreferredSource(preference: string): { id?: string; audioIndex?: number } {
+  const pref = (preference || "").trim();
+  if (pref.startsWith("source/")) {
+    const match = /^source\/([^/]+)(?:\/audio\/([0-9]+))?$/.exec(pref);
+    if (!match) throw new Error("媒体版本选择格式无效");
+    let id: string;
+    try { id = decodeURIComponent(match[1]); } catch { throw new Error("媒体版本选择格式无效"); }
+    if (!id.trim() || /[\x00-\x1f\x7f]/.test(id)) throw new Error("媒体版本选择格式无效");
+    const audioIndex = match[2] === undefined ? undefined : Number(match[2]);
+    if (audioIndex !== undefined && (!Number.isSafeInteger(audioIndex) || audioIndex > 2147483647)) throw new Error("音轨选择无效");
+    return { id, audioIndex };
+  }
+  // Legacy source:<id> is an exact ID only; never split its contents at colons.
+  if (pref.startsWith("source:")) {
+    const id = pref.slice(7);
+    if (!id.trim() || /[\x00-\x1f\x7f]/.test(id)) throw new Error("媒体版本选择格式无效");
+    return { id };
+  }
+  return {};
+}
+
+const MAX_MARKER_TICKS = 24 * 60 * 60 * 10000000;
+
+function validMarkerTicks(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= MAX_MARKER_TICKS;
+}
+
+function mediaSourceDuration(ms: EmbyMediaSource): number {
+  return validMarkerTicks(ms.RunTimeTicks) && ms.RunTimeTicks > 0 ? ms.RunTimeTicks / 10000000 : 0;
+}
+
+// Only the actual PlaybackInfo MediaSource's typed chapters are authoritative.
+// Never infer from chapter names, item summaries, another version or a service
+// endpoint that the server has not advertised. Conflicting duplicates invalidate
+// the affected interval rather than joining unrelated boundaries.
+function playbackMarkers(ms: EmbyMediaSource, itemId: string, connectionId: string): PlaybackMarkers | undefined {
+  if (!itemId || !connectionId || typeof ms.Id !== "string" || !ms.Id.trim() || !validMarkerTicks(ms.RunTimeTicks) || ms.RunTimeTicks <= 0 ||
+      !Array.isArray(ms.Chapters) || ms.Chapters.length > 2048) return undefined;
+  const values = new Map<string, number>();
+  const invalid = new Set<string>();
+  for (const chapter of ms.Chapters) {
+    const kind = chapter?.MarkerType;
+    if (kind !== "IntroStart" && kind !== "IntroEnd" && kind !== "CreditsStart") continue;
+    const tick = chapter.StartPositionTicks;
+    if (!validMarkerTicks(tick) || tick >= ms.RunTimeTicks || (values.has(kind) && values.get(kind) !== tick)) {
+      invalid.add(kind);
+      continue;
+    }
+    values.set(kind, tick);
+  }
+  const out: PlaybackMarkers = { episode_id: itemId, media_source_id: ms.Id, connection_id: connectionId, duration_ticks: ms.RunTimeTicks };
+  const start = values.get("IntroStart"), end = values.get("IntroEnd"), credits = values.get("CreditsStart");
+  if (!invalid.has("IntroStart") && !invalid.has("IntroEnd") && start !== undefined && end !== undefined && start < end) {
+    out.intro_start_ticks = start;
+    out.intro_end_ticks = end;
+  }
+  if (!invalid.has("CreditsStart") && credits !== undefined && credits > 0) out.credits_start_ticks = credits;
+  return out.intro_end_ticks !== undefined || out.credits_start_ticks !== undefined ? out : undefined;
+}
+
 async function resolvePlaybackInternal(episodeToken: string, preferredProviderID: string) {
-  const conn = getActiveConn();
+  const conn = captureConnection();
   if (!conn) {
     throw new Error("请先在设置中连接 Emby 服务器");
   }
-  const token = getActiveToken();
+  const token = conn.requestToken;
+  const connectionId = conn.requestScope;
+  const requireCurrentConnection = () => {
+    if (!isCurrentConnection(connectionId)) throw new Error("Emby 连接已更改，请重新播放");
+  };
+  requireCurrentConnection();
   let itemId = (episodeToken || "").trim();
   if (!itemId) throw new Error("缺少播放项 ID");
 
-  let item = getCachedItemSummary(itemId);
+  let item = getCachedItemSummary(itemId, conn);
   if (!item || !item.Type) {
     try {
       item = await embyRequest<EmbyItem>(conn, `/Users/${encodeURIComponent(conn.userId)}/Items/${encodeURIComponent(itemId)}`, {
+        token,
         query: { Fields: DEFAULT_ITEM_FIELDS },
       });
-      cacheItemSummary(item);
     } catch {
       item = null;
     }
+    requireCurrentConnection();
+    if (item) cacheItemSummary(item, conn);
   }
 
   // If caller passed a Series ID directly, resolve to its first resumable/unplayed/first episode.
   if (item && item.Type === "Series") {
+    requireCurrentConnection();
     const eps = await allEpisodes(item.Id);
+    requireCurrentConnection();
     const chosenEp = eps.find((e) => e.position_sec && e.position_sec > 0 && !e.watched) || eps.find((e) => !e.watched) || eps[0];
     if (chosenEp) {
       itemId = chosenEp.token;
-      item = getCachedItemSummary(itemId) || item;
+      item = getCachedItemSummary(itemId, conn) || item;
     }
   }
 
@@ -2094,8 +2547,10 @@ async function resolvePlaybackInternal(episodeToken: string, preferredProviderID
   const limit1080: TranscodeLimit = { width: 1920, height: 1080, bitrate: Math.min(20_000_000, requestMaxBitrate) };
   const limit720: TranscodeLimit = { width: 1280, height: 720, bitrate: Math.min(8_000_000, requestMaxBitrate) };
 
+  requireCurrentConnection();
   const pbResp = await embyRequest<EmbyPlaybackInfoResponse>(conn, `/Items/${encodeURIComponent(itemId)}/PlaybackInfo`, {
     method: "POST",
+    token,
     query: {
       UserId: conn.userId,
       AutoOpenLiveStream: true,
@@ -2109,10 +2564,19 @@ async function resolvePlaybackInternal(episodeToken: string, preferredProviderID
         MaxStreamingBitrate: requestMaxBitrate,
         DirectPlayProfiles: [
           {
-            Container: "mp4,m4v,mkv,webm,mov,ts,m2ts",
+            Container: "mp4,m4v,mov,ts,m2ts",
             Type: "Video",
-            VideoCodec: "h264,hevc,h265,vp9,av1",
-            AudioCodec: "aac,mp3,ac3,eac3,flac,opus,dts,truehd",
+            VideoCodec: "h264,hevc,h265",
+            AudioCodec: "aac,mp3,ac3,eac3",
+          },
+          {
+            // Match the built-in MKV remuxer's supported tracks, not the
+            // wider codec set an external player might accept. HEVC/Dolby
+            // still depend on the platform decoder; keep transcode fallback.
+            Container: "mkv",
+            Type: "Video",
+            VideoCodec: "h264,hevc,h265",
+            AudioCodec: "aac,ac3,eac3",
           },
           {
             Container: "mp3,aac,flac,ogg,wav,m4a",
@@ -2141,6 +2605,7 @@ async function resolvePlaybackInternal(episodeToken: string, preferredProviderID
       },
     },
   });
+  requireCurrentConnection();
 
   const mediaSources = Array.isArray(pbResp?.MediaSources) ? pbResp.MediaSources : [];
   if (mediaSources.length === 0) {
@@ -2148,7 +2613,10 @@ async function resolvePlaybackInternal(episodeToken: string, preferredProviderID
   }
 
   const playSessionId = (pbResp.PlaySessionId || host.randomHex(12)).trim();
-  const overrideAudioIdx = parsePreferredAudioIndex(preferredProviderID);
+  const sourcePreference = parsePreferredSource(preferredProviderID);
+  const overrideAudioIdx = sourcePreference.audioIndex ?? (sourcePreference.id === undefined ? parsePreferredAudioIndex(preferredProviderID) : undefined);
+  const preferredSources = sourcePreference.id === undefined ? [] : mediaSources.filter((ms) => ms.Id === sourcePreference.id);
+  if (sourcePreference.id !== undefined && preferredSources.length !== 1) throw new Error("所选媒体版本不存在或身份不明确，请重新选择");
   const directFirst = prefs.playStrategy !== "transcode_first";
 
   const lines: LineOption[] = [];
@@ -2157,6 +2625,8 @@ async function resolvePlaybackInternal(episodeToken: string, preferredProviderID
   for (let i = 0; i < mediaSources.length; i++) {
     const ms = mediaSources[i];
     const verLabel = verLabels[i];
+    const durationSec = mediaSourceDuration(ms);
+    const skipMarkers = mediaSources.filter((source) => source.Id === ms.Id).length === 1 ? playbackMarkers(ms, itemId, connectionId) : undefined;
     const subtitles = extractSubtitles(conn, itemId, ms, token, prefs.subLang);
     const { tracks: audioTracks, defaultIndex: audioIdx } = extractAudioTracks(
       conn,
@@ -2187,14 +2657,15 @@ async function resolvePlaybackInternal(episodeToken: string, preferredProviderID
         quality: verLabel,
         media_source_id: ms.Id,
         play_session_id: playSessionId,
+        duration_sec: durationSec,
+        skip_markers: skipMarkers,
         subtitles,
         audio_tracks: audioTracks,
       });
     }
 
-    // Generate HLS server transcode 1080p & 720p fallback lines for primary source
-    // (or any source that does not support DirectPlay).
-    if (i === 0 || ms.SupportsDirectPlay === false) {
+    // Every playable version keeps its own HLS alternatives, not just source 0.
+    if (ms.SupportsTranscoding !== false) {
       const hls1080Url = buildHlsUrl(
         conn,
         itemId,
@@ -2216,6 +2687,8 @@ async function resolvePlaybackInternal(episodeToken: string, preferredProviderID
         quality: "1080p",
         media_source_id: ms.Id,
         play_session_id: playSessionId,
+        duration_sec: durationSec,
+        skip_markers: skipMarkers,
         subtitles,
         audio_tracks: audioTracks,
       });
@@ -2232,6 +2705,8 @@ async function resolvePlaybackInternal(episodeToken: string, preferredProviderID
         quality: "720p",
         media_source_id: ms.Id,
         play_session_id: playSessionId,
+        duration_sec: durationSec,
+        skip_markers: skipMarkers,
         subtitles,
         audio_tracks: audioTracks,
       });
@@ -2240,17 +2715,31 @@ async function resolvePlaybackInternal(episodeToken: string, preferredProviderID
 
   lines.sort((a, b) => (b.preference_weight || 0) - (a.preference_weight || 0));
 
+  if (lines.length === 0) {
+    throw new Error("Emby 未提供可用的直连片源，且服务器已禁用转码，请使用外部播放器或检查服务器播放权限");
+  }
   let selectedLine: LineOption = lines[0];
   const pref = (preferredProviderID || "").trim();
+  if (sourcePreference.id !== undefined) {
+    const selected = lines.find((line) => line.media_source_id === sourcePreference.id);
+    if (!selected) throw new Error("所选媒体版本没有可用播放线路，服务器可能已禁用直连及转码");
+    selectedLine = selected;
+  }
   if (overrideAudioIdx !== undefined) {
-    const primaryMs = mediaSources[0];
+    const primaryMs = preferredSources[0] || mediaSources[0];
+    if (primaryMs.SupportsTranscoding === false) {
+      throw new Error("Emby 服务器已禁用此片源的转码，无法通过服务器切换音轨");
+    }
     const hlsForAudio = buildHlsUrl(conn, itemId, primaryMs, playSessionId, token, overrideAudioIdx, limit1080, false);
-    const baseSub = lines[0]?.subtitles || [];
-    const baseAudio = lines[0]?.audio_tracks || [];
+    const sourceLine = lines.find((line) => line.media_source_id === primaryMs.Id);
+    const baseSub = sourceLine?.subtitles || [];
+    const baseAudio = sourceLine?.audio_tracks || [];
     const matchedTrack = baseAudio.find((t) => t.index === overrideAudioIdx);
+    if (!matchedTrack) throw new Error("所选音轨不属于当前媒体版本，请重新选择");
+    const audioPreference = sourcePreference.id === undefined ? `audio:${overrideAudioIdx}` : `source/${encodeURIComponent(primaryMs.Id)}/audio/${overrideAudioIdx}`;
     selectedLine = {
-      id: `audio:${overrideAudioIdx}`,
-      provider_id: `audio:${overrideAudioIdx}`,
+      id: audioPreference,
+      provider_id: audioPreference,
       label: matchedTrack ? `音轨切换 · ${matchedTrack.label}` : `音轨 #${overrideAudioIdx}`,
       url: hlsForAudio,
       url_kind: "hls",
@@ -2259,10 +2748,12 @@ async function resolvePlaybackInternal(episodeToken: string, preferredProviderID
       quality: "1080p",
       media_source_id: primaryMs.Id,
       play_session_id: playSessionId,
+      duration_sec: sourceLine?.duration_sec || 0,
+      skip_markers: sourceLine?.skip_markers,
       subtitles: baseSub,
       audio_tracks: baseAudio,
     };
-  } else if (pref) {
+  } else if (pref && sourcePreference.id === undefined) {
     const exact = lines.find((l) => l.provider_id === pref || l.id === pref);
     if (exact) selectedLine = exact;
   }
@@ -2270,7 +2761,7 @@ async function resolvePlaybackInternal(episodeToken: string, preferredProviderID
   let prevToken = "";
   let nextToken = "";
   if (item?.SeriesId) {
-    const order = parseJSON<string[]>(host.cacheGet(`series_eps:${item.SeriesId}`));
+    const order = parseJSON<string[]>(host.cacheGet(connectionCacheKey(conn, `series_eps:${item.SeriesId}`)));
     if (Array.isArray(order)) {
       const pos = order.indexOf(itemId);
       if (pos > 0) prevToken = order[pos - 1];
@@ -2284,9 +2775,10 @@ async function resolvePlaybackInternal(episodeToken: string, preferredProviderID
       : item.Name
     : itemId;
 
-  const durationSec = ticksToSec(item?.RunTimeTicks || mediaSources[0]?.RunTimeTicks);
+  const durationSec = selectedLine.duration_sec || 0;
   const resumePositionSec = ticksToSec(item?.UserData?.PlaybackPositionTicks);
 
+  requireCurrentConnection();
   return {
     itemId,
     displayName,
@@ -2298,6 +2790,7 @@ async function resolvePlaybackInternal(episodeToken: string, preferredProviderID
     durationSec,
     resumePositionSec,
     playSessionId,
+    connectionId,
     headers: buildEmbyHeaders(token),
     apiBase: apiRoot(conn),
   };
@@ -2338,11 +2831,13 @@ export async function resolvePlayable(episodeToken: string, preferredProviderID:
     duration_sec: res.durationSec,
     play_session_id: line.play_session_id || res.playSessionId,
     media_source_id: line.media_source_id || "",
+    connection_id: res.connectionId,
+    skip_markers: line.skip_markers,
   };
 }
 
 export async function danmaku(episodeId: string): Promise<DanmakuItem[]> {
-  const conn = getActiveConn();
+  const conn = captureConnection();
   if (!conn) return [];
   const prefs = getPrefs();
   if (!prefs.danmuEnabled) return [];
@@ -2350,13 +2845,13 @@ export async function danmaku(episodeId: string): Promise<DanmakuItem[]> {
   const id = (episodeId || "").trim();
   if (!id) return [];
 
-  let item = getCachedItemSummary(id);
+  let item = getCachedItemSummary(id, conn);
   if (!item || !item.Name) {
     try {
       item = await embyRequest<EmbyItem>(conn, `/Users/${encodeURIComponent(conn.userId)}/Items/${encodeURIComponent(id)}`, {
         query: { Fields: "Overview,ProviderIds,SeriesName,IndexNumber,ParentIndexNumber,ProductionYear" },
       });
-      cacheItemSummary(item);
+      cacheItemSummary(item, conn);
     } catch {
       return [];
     }
@@ -2367,6 +2862,19 @@ export async function danmaku(episodeId: string): Promise<DanmakuItem[]> {
 export async function reportPlayProgress(ev: PlayProgressEvent): Promise<void> {
   const conn = getActiveConn();
   if (!conn || !ev) return;
+  const token = getActiveToken();
+  const identity = connectionIdentity(conn, token);
+  // Only this Emby implementation requires an identity. Unknown/legacy events
+  // cannot establish an owner and must never be rebound to the current account.
+  if (!ev.connection_id || ev.connection_id !== identity) return;
+
+  const post = async (path: string, body?: unknown): Promise<boolean> => {
+    if (!isCurrentConnection(identity)) return false;
+    // Do not read active_token again after an await: it may belong to another
+    // account even while the old request is completing.
+    await embyPostNoContent(conn, path, { method: "POST", token, body });
+    return true;
+  };
 
   const itemId = (ev.episode_id || ev.episode_token || ev.work_id || "").trim();
   if (!itemId) return;
@@ -2377,51 +2885,38 @@ export async function reportPlayProgress(ev: PlayProgressEvent): Promise<void> {
   const eventType = (ev.event || "progress").trim().toLowerCase();
 
   if (eventType === "start") {
-    await embyPostNoContent(conn, "/Sessions/Playing", {
-      method: "POST",
-      body: {
-        ItemId: itemId,
-        MediaSourceId: mediaSourceId,
-        PlaySessionId: playSessionId,
-        PositionTicks: positionTicks,
-        IsPaused: false,
-        CanSeek: true,
-        PlayMethod: "DirectPlay",
-      },
+    await post("/Sessions/Playing", {
+      ItemId: itemId,
+      MediaSourceId: mediaSourceId,
+      PlaySessionId: playSessionId,
+      PositionTicks: positionTicks,
+      IsPaused: false,
+      CanSeek: true,
+      PlayMethod: "DirectPlay",
     });
     return;
   }
 
   if (eventType === "stop") {
-    await embyPostNoContent(conn, "/Sessions/Playing/Stopped", {
-      method: "POST",
-      body: {
-        ItemId: itemId,
-        MediaSourceId: mediaSourceId,
-        PlaySessionId: playSessionId,
-        PositionTicks: positionTicks,
-      },
-    });
-    if (ev.duration_sec && ev.duration_sec > 0 && (ev.position_sec || 0) / ev.duration_sec >= 0.92) {
-      await embyPostNoContent(
-        conn,
-        `/Users/${encodeURIComponent(conn.userId)}/PlayedItems/${encodeURIComponent(itemId)}`,
-        { method: "POST" },
-      );
-    }
-    return;
-  }
-
-  await embyPostNoContent(conn, "/Sessions/Playing/Progress", {
-    method: "POST",
-    body: {
+    const sent = await post("/Sessions/Playing/Stopped", {
       ItemId: itemId,
       MediaSourceId: mediaSourceId,
       PlaySessionId: playSessionId,
       PositionTicks: positionTicks,
-      IsPaused: eventType === "pause" || Boolean(ev.paused),
-      CanSeek: true,
-      EventName: eventType === "pause" ? "Pause" : "TimeUpdate",
-    },
+    });
+    if (sent && ev.duration_sec && ev.duration_sec > 0 && (ev.position_sec || 0) / ev.duration_sec >= 0.92) {
+      await post(`/Users/${encodeURIComponent(conn.userId)}/PlayedItems/${encodeURIComponent(itemId)}`);
+    }
+    return;
+  }
+
+  await post("/Sessions/Playing/Progress", {
+    ItemId: itemId,
+    MediaSourceId: mediaSourceId,
+    PlaySessionId: playSessionId,
+    PositionTicks: positionTicks,
+    IsPaused: eventType === "pause" || Boolean(ev.paused),
+    CanSeek: true,
+    EventName: eventType === "pause" ? "Pause" : "TimeUpdate",
   });
 }

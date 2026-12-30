@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -141,8 +142,9 @@ func TestBoostRateDouyinHoldAndRelease(t *testing.T) {
 		if normal == 2 {
 			a.setBoostRate(4)
 			tt.Frame()
-			if a.rate() != 4 || math.Float64frombits(a.speedBits.Load()) != 4 || !tt.HasText("4 倍速播放中 ▸▸") {
-				t.Fatalf("mid-hold switch to 4x: rate=%gx bits=%g texts=%q", a.rate(), math.Float64frombits(a.speedBits.Load()), tt.Texts())
+			want := min(float64(4), maxSpeed)
+			if a.rate() != want || math.Float64frombits(a.speedBits.Load()) != want || !tt.HasText(fmt.Sprintf("%g 倍速播放中 ▸▸", want)) {
+				t.Fatalf("mid-hold 4x input (want %gx): rate=%gx bits=%g texts=%q", want, a.rate(), math.Float64frombits(a.speedBits.Load()), tt.Texts())
 			}
 			a.setBoostRate(3)
 			tt.Frame()
@@ -275,10 +277,14 @@ func TestBoostRateEnglishBadgeAndSettings(t *testing.T) {
 		{2, "Playing at 2× ▸▸"},
 		{2.5, "Playing at 2.5× ▸▸"},
 		{3, "Playing at 3× ▸▸"},
-		{4, "Playing at 4× ▸▸"},
+		// Keep the cross-platform 4x input: Windows clamps it to 3x (#1043).
+		{4, fmt.Sprintf("Playing at %g× ▸▸", min(float64(4), maxSpeed))},
 	} {
 		a.setBoostRate(tc.rate)
 		stage.Frame()
+		if want := min(tc.rate, maxSpeed); a.boostRateValue() != want || a.rate() != want {
+			t.Fatalf("%gx boost input: configured=%g actual=%g, want %g", tc.rate, a.boostRateValue(), a.rate(), want)
+		}
 		if !stage.HasText(tc.want) {
 			t.Fatalf("English boost badge for %gx: want %q, texts=%q", tc.rate, tc.want, stage.Texts())
 		}

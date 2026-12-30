@@ -963,10 +963,7 @@ func TestJellyfinEndToEndWorkflow(t *testing.T) {
 			t.Fatalf("secret %q leaked into jellyfin-kv.json", secret)
 		}
 	}
-	secInfo, err := os.Stat(filepath.Join(profileDir, "jellyfin-secrets.json"))
-	if err != nil || secInfo.Mode().Perm() != 0o600 {
-		t.Fatalf("jellyfin-secrets.json mode err=%v perm=%v", err, secInfo)
-	}
+	assertEmbyPrivateFile(t, filepath.Join(profileDir, "jellyfin-secrets.json"))
 	schema1, err := cfg.SettingsSchema(ctx)
 	if err != nil || schema1.StatusTone != "ok" {
 		t.Fatalf("connected SettingsSchema err=%v tone=%q", err, schema1.StatusTone)

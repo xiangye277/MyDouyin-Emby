@@ -1702,6 +1702,14 @@ func isM3U8Magic(head []byte) bool {
 	return bytes.HasPrefix(trimmed, []byte("#EXTM3U"))
 }
 
+// A URL, MIME or parent tag identifies a candidate playlist, not its bytes.
+// Validate the complete bounded body before rewriting it; HTML/error pages
+// and lookalike prefixes such as #EXTM3UX must never become playable manifests.
+func validM3U8Playlist(body []byte) bool {
+	first, _, _ := bytes.Cut(bytes.TrimSpace(body), []byte("\n"))
+	return bytes.Equal(bytes.TrimSuffix(first, []byte("\r")), []byte("#EXTM3U"))
+}
+
 func isDASHManifestResponse(rawURL, contentType string) bool {
 	ct := strings.ToLower(contentType)
 	if strings.Contains(ct, "dash+xml") {
@@ -2461,7 +2469,7 @@ func (p *streamProxy) registerAt(ctx context.Context, host, source string, opts 
 				return "", nil, errors.New("media: playlist too large")
 			}
 			trimmed := strings.TrimSpace(string(body))
-			if !strings.HasPrefix(trimmed, "#EXTM3U") {
+			if !validM3U8Playlist(body) {
 				if nextURL := singleLineHTTPURL(trimmed); route.responseTransform == nil && nextURL != "" {
 					req2, err2 := http.NewRequestWithContext(probeCtx, http.MethodGet, nextURL, nil)
 					if err2 == nil {
@@ -2472,7 +2480,6 @@ func (p *streamProxy) registerAt(ctx context.Context, host, source string, opts 
 							if resp2.StatusCode >= 200 && resp2.StatusCode < 300 {
 								if body2, rerr2 := io.ReadAll(io.LimitReader(resp2.Body, maxPlaylistBytes+1)); rerr2 == nil && len(body2) <= maxPlaylistBytes {
 									body = body2
-									trimmed = strings.TrimSpace(string(body2))
 									playlistURL = resp2.Request.URL
 									route.setSource(resp2.Request.URL.String())
 								}
@@ -2482,7 +2489,7 @@ func (p *streamProxy) registerAt(ctx context.Context, host, source string, opts 
 					}
 				}
 			}
-			if !strings.HasPrefix(trimmed, "#EXTM3U") {
+			if !validM3U8Playlist(body) {
 				routeCancel()
 				return "", nil, errors.New("media: invalid HLS playlist")
 			}
@@ -3152,7 +3159,7 @@ func (p *streamProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if kind := segmentAudioKind(leaf); kind != "" && method == http.MethodGet && wholeResponse(resp) && !route.hasEncryption.Load() && route.claimSegmentAudio() {
 		body = &segmentTee{r: body, buf: make([]byte, 0, segmentAudioMax), kind: kind, done: route.segmentAudio}
 	}
-	if method == http.MethodGet && resp.StatusCode >= 200 && resp.StatusCode < 300 && (isPlaylistResponse(resp.Request.URL.String(), ct) || transform != nil && manifest) {
+	if method == http.MethodGet && resp.StatusCode >= 200 && resp.StatusCode < 300 && (isPlaylistLeaf(leaf) || isPlaylistResponse(resp.Request.URL.String(), ct) || transform != nil && manifest) {
 		var data []byte
 		var rerr error
 		if transform.needsBody() {
@@ -3163,6 +3170,10 @@ func (p *streamProxy) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		body := data
 		if rerr != nil || len(body) > maxPlaylistBytes {
 			http.Error(w, "playlist read failed", http.StatusBadGateway)
+			return
+		}
+		if !validM3U8Playlist(body) {
+			http.Error(w, "invalid HLS playlist", http.StatusBadGateway)
 			return
 		}
 		playlistText := string(body)
@@ -3968,7 +3979,9 @@ func (r *proxyRoute) rewriteM3U8(body string, base *url.URL, proxyAddr, token st
 		}
 		absStr := abs.String()
 		ext := urlExt(absStr, ".ts")
-		if r.responseTransform != nil && kind != "" {
+		// Parent HLS tags identify variants/renditions even when their URL
+		// has no extension (or a misleading one) and MIME is octet-stream.
+		if kind != "" {
 			ext = kind
 		}
 		enc := base64.RawURLEncoding.EncodeToString([]byte(absStr))

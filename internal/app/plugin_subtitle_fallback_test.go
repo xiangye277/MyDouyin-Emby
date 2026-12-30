@@ -153,12 +153,19 @@ func (e *subtitleEnv) shows(t *testing.T, when, want string) {
 
 func (e *subtitleEnv) pick(t *testing.T, label string) {
 	t.Helper()
-	e.p.player.subtitleOpen = true
-	e.tt.Frame()
+	if e.p.id == "emby" {
+		rexPlayerOpenSubtitleMenu(t, e.pluginTestEnv)
+	} else {
+		e.p.player.subtitleOpen = true
+		e.tt.Frame()
+	}
 	if err := e.tt.Click(label); err != nil {
 		t.Fatalf("pick %s: %v", label, err)
 	}
 	e.settled(t)
+	if e.p.id == "emby" {
+		rexPlayerDismissMenus(e.pluginTestEnv)
+	}
 }
 
 func (e *subtitleEnv) reopen(t *testing.T, url string) {

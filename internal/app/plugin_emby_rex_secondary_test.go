@@ -135,8 +135,8 @@ func TestEmbyRexSecondaryLocalDrop(t *testing.T) {
 	if env.tt.HasText("播放下载") || env.tt.HasText("hidden-") || !env.tt.HasText("caption.srt") {
 		t.Fatal("unsafe download title or invalid play action")
 	}
-	clickEmbySecondary(t, env, "离线缓存")
-	env.wait(t, "cache tab", func() bool { return p.rexLocalTab == 1 && !p.rexCoverCounting })
+	clickEmbySecondary(t, env, "缓存管理")
+	env.wait(t, "cache tab", func() bool { return p.rexLocalTab == 1 && !p.rexHealth.busy })
 	clickEmbySecondary(t, env, "导入")
 	r, ok := env.tt.Find("选择本地文件或拖入文件")
 	if !ok || !env.tt.DropFiles(r.X+2, r.Y+2, file, file, sub, dir) {

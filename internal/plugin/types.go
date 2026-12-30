@@ -455,6 +455,10 @@ type CatalogCard struct {
 	Description   string         `json:"description,omitempty"`
 	TMDBTitle     string         `json:"tmdb_title,omitempty"`
 	TMDBID        string         `json:"tmdb_id,omitempty"`
+	SeriesTMDBID  string         `json:"series_tmdb_id,omitempty"` // explicit parent series identity for episode cards
+	IMDBID        string         `json:"imdb_id,omitempty"`
+	SeriesIMDBID  string         `json:"series_imdb_id,omitempty"` // validated parent series identity, never an episode id
+	DoubanID      string         `json:"douban_id,omitempty"`     // observed native movie identity, never a title-search match
 	OriginalTitle string         `json:"original_title,omitempty"`
 	EnglishTitle  string         `json:"english_title,omitempty"`
 	TitleLogoURL  string         `json:"title_logo_url,omitempty"`
@@ -604,6 +608,17 @@ type GalleryImage struct {
 	Height int    `json:"height,omitempty"`
 }
 
+// WorkPerson is a credited person, with only metadata supplied by the source.
+// Type is their credit kind (for example Actor or Director); Role is the role
+// or character as reported by the source, not inferred from the person's name.
+type WorkPerson struct {
+	ID       string `json:"id,omitempty"`
+	Name     string `json:"name"`
+	Type     string `json:"type,omitempty"`
+	Role     string `json:"role,omitempty"`
+	ImageURL string `json:"image_url,omitempty"`
+}
+
 // TagLink describes an interactive tag on a work/comic detail page.
 // Action selects how clicking navigates: "search" (default), "category", or "list".
 type TagLink struct {
@@ -618,9 +633,52 @@ type TagLink struct {
 	URL       string `json:"url,omitempty"`
 }
 
+// MediaSourceInfo is display-only metadata. It deliberately carries no path,
+// stream address, credentials or playback session. IDs are opaque selectors.
+type MediaSourceInfo struct {
+	ID                   string            `json:"id"`
+	Label                string            `json:"label,omitempty"`
+	Container            string            `json:"container,omitempty"`
+	SizeBytes            int64             `json:"size_bytes,omitempty"`
+	Bitrate              int64             `json:"bitrate,omitempty"`
+	DurationSec          float64           `json:"duration_sec,omitempty"`
+	SupportsDirectPlay   *bool             `json:"supports_direct_play,omitempty"`
+	SupportsDirectStream *bool             `json:"supports_direct_stream,omitempty"`
+	SupportsTranscoding  *bool             `json:"supports_transcoding,omitempty"`
+	Streams              []MediaStreamInfo `json:"streams,omitempty"`
+}
+
+type MediaStreamInfo struct {
+	Index          int     `json:"index"`
+	Type           string  `json:"type"`
+	Title          string  `json:"title,omitempty"`
+	Codec          string  `json:"codec,omitempty"`
+	Language       string  `json:"language,omitempty"`
+	Profile        string  `json:"profile,omitempty"`
+	VideoRange     string  `json:"video_range,omitempty"`
+	ColorPrimaries string  `json:"color_primaries,omitempty"`
+	ColorSpace     string  `json:"color_space,omitempty"`
+	ColorTransfer  string  `json:"color_transfer,omitempty"`
+	ChannelLayout  string  `json:"channel_layout,omitempty"`
+	Width          int     `json:"width,omitempty"`
+	Height         int     `json:"height,omitempty"`
+	Channels       int     `json:"channels,omitempty"`
+	SampleRate     int     `json:"sample_rate,omitempty"`
+	BitDepth       int     `json:"bit_depth,omitempty"`
+	Bitrate        int64   `json:"bitrate,omitempty"`
+	FrameRate      float64 `json:"frame_rate,omitempty"`
+	Default        bool    `json:"default,omitempty"`
+}
+
 type WorkDetail struct {
 	Card                CatalogCard      `json:"card"`
-	Images              []GalleryImage   `json:"images,omitempty"` // reading order, for content_kind "gallery"
+	MediaSources        []MediaSourceInfo `json:"media_sources,omitempty"`
+	DateCreated         string           `json:"date_created,omitempty"`
+	Images              []GalleryImage   `json:"images,omitempty"`    // reading order, for content_kind "gallery"
+	Backdrops           []GalleryImage   `json:"backdrops,omitempty"` // artwork, separate from gallery content and routing
+	People              []WorkPerson     `json:"people,omitempty"`
+	PremiereDate        string           `json:"premiere_date,omitempty"`
+	OfficialRating      string           `json:"official_rating,omitempty"`
 	Description         string           `json:"description,omitempty"`
 	QuestionDesc        string           `json:"question_desc,omitempty"`
 	QuestionImages      []GalleryImage   `json:"question_images,omitempty"`
@@ -748,6 +806,8 @@ type CollectionBoarder interface {
 
 type EpisodeItem struct {
 	ID              string  `json:"id"`
+	Description     string  `json:"description,omitempty"`
+	MediaSources    []MediaSourceInfo `json:"media_sources,omitempty"`
 	ThumbnailURL    string  `json:"thumbnail_url,omitempty"`
 	Number          int     `json:"number"`
 	Track           string  `json:"track,omitempty"`
@@ -792,6 +852,19 @@ type AudioTrack struct {
 	Transcoded bool   `json:"transcoded,omitempty"` // LineOption.Transcoded of StreamURL
 }
 
+// PlaybackMarkers are server-supplied positions for one exact media version.
+// Ticks are 100ns units; nil means unknown, while a zero intro start is valid.
+// ConnectionID is an opaque authorization scope, never a credential or URL.
+type PlaybackMarkers struct {
+	EpisodeID         string `json:"episode_id"`
+	MediaSourceID     string `json:"media_source_id"`
+	ConnectionID      string `json:"connection_id"`
+	DurationTicks     int64  `json:"duration_ticks"`
+	IntroStartTicks   *int64 `json:"intro_start_ticks,omitempty"`
+	IntroEndTicks     *int64 `json:"intro_end_ticks,omitempty"`
+	CreditsStartTicks *int64 `json:"credits_start_ticks,omitempty"`
+}
+
 // LineOption is one of an episode's lines. Transcoded tells that its server
 // makes the stream while it is read, at one place at a time: read at two, it
 // starts over for each (#1441).
@@ -808,6 +881,8 @@ type LineOption struct {
 	Quality          string                   `json:"quality,omitempty"`
 	MediaSourceID    string                   `json:"media_source_id,omitempty"`
 	PlaySessionID    string                   `json:"play_session_id,omitempty"`
+	DurationSec      float64                  `json:"duration_sec,omitempty"`
+	SkipMarkers      *PlaybackMarkers         `json:"skip_markers,omitempty"`
 	Subtitles        []SubtitleTrack          `json:"subtitles,omitempty"`
 	AudioTracks      []AudioTrack             `json:"audio_tracks,omitempty"`
 	MediaTransform   *media.ResponseTransform `json:"media_transform,omitempty"`
@@ -848,6 +923,8 @@ type ResolvedStream struct {
 	DurationSec         float64                  `json:"duration_sec,omitempty"`
 	PlaySessionID       string                   `json:"play_session_id,omitempty"`
 	MediaSourceID       string                   `json:"media_source_id,omitempty"`
+	ConnectionID        string                   `json:"connection_id,omitempty"` // opaque, non-credential scope; echo unchanged in progress
+	SkipMarkers         *PlaybackMarkers         `json:"skip_markers,omitempty"`
 	PreviewSprites      *PreviewSprites          `json:"preview_sprites,omitempty"`
 	Storyboard          *PreviewSprites          `json:"storyboard,omitempty"`
 	Thumbnails          *PreviewSprites          `json:"thumbnails,omitempty"`
@@ -872,6 +949,7 @@ type PlayProgressEvent struct {
 	Paused        bool    `json:"paused,omitempty"`
 	PlaySessionID string  `json:"play_session_id,omitempty"`
 	MediaSourceID string  `json:"media_source_id,omitempty"`
+	ConnectionID  string  `json:"connection_id,omitempty"`
 }
 
 // PlayProgressReporter is optionally implemented by plugin runtimes that

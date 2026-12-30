@@ -134,9 +134,25 @@ const maxMultiLiveSessions = 5
 // config, cache and temp directories there, as the packages find their
 // files through os.UserConfigDir (Douyin's and TikTok's cookies). iOS is
 // the exception: see checkIOSDataDir.
+// On Windows ConfigDir overrides dataDir for configuration, and relative
+// directories are fixed to absolute paths before redirecting APPDATA.
 func Start(dataDir, cacheDir string, cfg Config) (*Core, error) {
 	if dataDir == "" || cacheDir == "" {
 		return nil, errors.New("core: dataDir and cacheDir are required")
+	}
+	if runtime.GOOS == "windows" {
+		paths := []*string{&dataDir, &cacheDir}
+		cfg.ConfigDir = strings.TrimSpace(cfg.ConfigDir)
+		if cfg.ConfigDir != "" {
+			paths = append(paths, &cfg.ConfigDir)
+		}
+		for _, path := range paths {
+			absolute, err := filepath.Abs(*path)
+			if err != nil {
+				return nil, err
+			}
+			*path = absolute
+		}
 	}
 	for _, d := range []string{dataDir, cacheDir} {
 		if err := os.MkdirAll(d, 0o700); err != nil {
@@ -152,6 +168,19 @@ func Start(dataDir, cacheDir string, cfg Config) (*Core, error) {
 	} else {
 		for k, v := range map[string]string{"HOME": dataDir, "XDG_CONFIG_HOME": dataDir, "XDG_CACHE_HOME": cacheDir} {
 			os.Setenv(k, v)
+		}
+	}
+	if runtime.GOOS == "windows" {
+		// Windows ignores HOME/XDG for os.UserConfigDir/UserCacheDir. Keep
+		// lazy clients using those helpers in the same profile as the core.
+		configDir := cfg.ConfigDir
+		if configDir == "" {
+			configDir = dataDir
+		}
+		for k, v := range map[string]string{"APPDATA": configDir, "LOCALAPPDATA": cacheDir} {
+			if err := os.Setenv(k, v); err != nil {
+				return nil, err
+			}
 		}
 	}
 	if runtime.GOOS == "android" { // its default, /data/local/tmp, is not the app's to write

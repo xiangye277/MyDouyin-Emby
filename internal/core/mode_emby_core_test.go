@@ -650,6 +650,7 @@ func TestEmbySubtitlesAudioTracksResumeAndPlayProgressLifecycle(t *testing.T) {
 			ResumePositionSec: 420,
 			PlaySessionID:     "ps-emby-1",
 			MediaSourceID:     "ms-emby-1",
+			ConnectionID:      "connection-emby-1",
 			AudioTracks: []plugin.AudioTrack{
 				{ID: "aud-zh", Index: 1, Label: "中文原声", Lang: "zh", StreamURL: mediaSrv.URL + "/video-zh.mp4", Default: true},
 				{ID: "aud-en", Index: 2, Label: "English", Lang: "en", StreamURL: mediaSrv.URL + "/video-en.mp4"},
@@ -766,7 +767,7 @@ func TestEmbySubtitlesAudioTracksResumeAndPlayProgressLifecycle(t *testing.T) {
 
 	// Verify PlayEventStart -> PlayEventProgress -> PlayEventStop (on DELETE /api/v1/play/{id}).
 	evStart := waitEvent(plugin.PlayEventStart)
-	if evStart.WorkID != "series-1" || evStart.EpisodeID != "ep-2" || evStart.PlaySessionID != "ps-emby-1" || evStart.MediaSourceID != "ms-emby-1" || evStart.PositionSec != 420 {
+	if evStart.WorkID != "series-1" || evStart.EpisodeID != "ep-2" || evStart.PlaySessionID != "ps-emby-1" || evStart.MediaSourceID != "ms-emby-1" || evStart.PositionSec != 420 || evStart.ConnectionID != "connection-emby-1" {
 		t.Fatalf("start event = %+v", evStart)
 	}
 	if st := call(t, c, http.MethodPost, "/api/v1/play/progress", ProgressReport{
@@ -780,14 +781,14 @@ func TestEmbySubtitlesAudioTracksResumeAndPlayProgressLifecycle(t *testing.T) {
 		t.Fatalf("progress status = %d", st)
 	}
 	evProg := waitEvent(plugin.PlayEventProgress)
-	if evProg.PositionSec != 615 || evProg.DurationSec != 2700 || evProg.PlaySessionID != "ps-emby-1" {
+	if evProg.PositionSec != 615 || evProg.DurationSec != 2700 || evProg.PlaySessionID != "ps-emby-1" || evProg.ConnectionID != "connection-emby-1" {
 		t.Fatalf("progress event = %+v", evProg)
 	}
 	if st := call(t, c, http.MethodDelete, "/api/v1/play/"+sess.SessionID, nil, nil); st != http.StatusOK {
 		t.Fatalf("close play status = %d", st)
 	}
 	evStop := waitEvent(plugin.PlayEventStop)
-	if evStop.PositionSec != 615 || evStop.DurationSec != 2700 || evStop.PlaySessionID != "ps-emby-1" {
+	if evStop.PositionSec != 615 || evStop.DurationSec != 2700 || evStop.PlaySessionID != "ps-emby-1" || evStop.ConnectionID != "connection-emby-1" {
 		t.Fatalf("stop event = %+v", evStop)
 	}
 
@@ -830,7 +831,7 @@ func TestEmbySubtitlesAudioTracksResumeAndPlayProgressLifecycle(t *testing.T) {
 		t.Fatalf("finished progress status = %d", st)
 	}
 	evDone := waitEvent(plugin.PlayEventStop)
-	if evDone.PositionSec != 2690 {
+	if evDone.PositionSec != 2690 || evDone.ConnectionID != "connection-emby-1" {
 		t.Fatalf("finished stop event = %+v", evDone)
 	}
 	if st := call(t, c, http.MethodDelete, "/api/v1/play/"+sess2.SessionID, nil, nil); st != http.StatusOK {
@@ -879,6 +880,80 @@ Dialogue: 0,0:00:03.00,0:00:04.00,{\p1}
 	if empty := convertASSToVTT(""); empty != "WEBVTT\n\n" {
 		t.Fatalf("empty ASS = %q", empty)
 	}
+}
+
+func TestEmbyPlayProgressConnectionIdentity(t *testing.T) {
+	fake := &fakeEmbyInstance{
+		BaseInstance: plugin.BaseInstance{M: embyTestManifest()},
+		progressCh:   make(chan plugin.PlayProgressEvent, 16),
+	}
+	p := &pluginMode{mode: "emby_test", inst: fake, activePlays: map[string]pluginPlayMeta{}}
+	stream := func(identity string) plugin.ResolvedStream {
+		t.Helper()
+		b, err := json.Marshal(map[string]string{"connection_id": identity, "play_session_id": "ps-" + identity})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var res plugin.ResolvedStream
+		if err := json.Unmarshal(b, &res); err != nil {
+			t.Fatal(err)
+		}
+		return res
+	}
+	wait := func(kind, identity string) {
+		t.Helper()
+		select {
+		case ev := <-fake.progressCh:
+			b, err := json.Marshal(ev)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var wire struct {
+				ConnectionID string `json:"connection_id"`
+			}
+			if err := json.Unmarshal(b, &wire); err != nil {
+				t.Fatal(err)
+			}
+			if ev.Event != kind || wire.ConnectionID != identity {
+				t.Fatalf("progress identity = %s, want event %q identity %q", b, kind, identity)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatalf("timed out waiting for %s", kind)
+		}
+	}
+
+	oldScope, nextScope := newScope(nil), newScope(nil)
+	t.Cleanup(oldScope.release)
+	t.Cleanup(nextScope.release)
+	p.startPlayProgressSession(oldScope, "same-work", "old-episode", "old-token", stream("account-A"), 10, 100, false)
+	wait(plugin.PlayEventStart, "account-A")
+	p.startPlayProgressSession(nextScope, "same-work", "new-episode", "new-token", stream("account-B"), 20, 100, false)
+	wait(plugin.PlayEventStart, "account-B")
+	p.activePlays["same-work"] = pluginPlayMeta{episodeID: "new-episode", episodeToken: "new-token"}
+
+	for _, finished := range []bool{false, true} {
+		if err := p.Report(context.Background(), ProgressReport{SessionID: oldScope.id, ID: "same-work", PositionSec: 95, DurationSec: 100, Finished: finished}); err != nil {
+			t.Fatal(err)
+		}
+		kind := plugin.PlayEventProgress
+		if finished {
+			kind = plugin.PlayEventStop
+		}
+		wait(kind, "account-A")
+	}
+	oldScope.release()
+
+	// An unmatched old session for the same work must not borrow account B's
+	// identity. Legacy plugins still receive this unbound compatibility event;
+	// the new Emby plugin discards it because its owner cannot be established.
+	for _, sessionID := range []string{"unknown-old-session", ""} {
+		if err := p.Report(context.Background(), ProgressReport{SessionID: sessionID, ID: "same-work", PositionSec: 95, DurationSec: 100, Finished: true}); err != nil {
+			t.Fatal(err)
+		}
+		wait(plugin.PlayEventStop, "")
+	}
+	nextScope.release()
+	wait(plugin.PlayEventStop, "account-B")
 }
 
 // A 继续观看 card is one episode, listed with its whole series: detail and play

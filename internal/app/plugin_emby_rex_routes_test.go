@@ -187,26 +187,39 @@ func TestEmbyRexMovieCreditsAndCollectionNavigation(t *testing.T) {
 	env.a.pluginOpenCardFor(p, film)
 	env.wait(t, "film credits", func() bool { return p.player.detailLoaded && env.tt.HasText("演职人员") })
 	original := p.player
+	page := p.top()
 	if env.tt.HasText("共 1 集") {
 		t.Fatal("film should not render a single-episode rail")
 	}
-	clickEmbySecondary(t, env, "林导")
+	// Credits, genres and related titles follow the large artwork. Reveal each
+	// actual control instead of assuming the old short hero's scroll position.
+	rexCompleteDetailReveal(t, env, original, "林导", 1000)
+	creditsScroll := original.footScroll.Y
+	rexCompleteDetailClick(t, env, original, "林导", 1000)
 	env.wait(t, "person filmography", func() bool { return p.top().list == "person:77" && p.top().search.loaded })
 	clickEmbySecondary(t, env, "返回")
-	clickEmbySecondary(t, env, "冒险")
+	if p.top() != page || p.player != original || !original.detailOnly || original.footScroll.Y != creditsScroll {
+		t.Fatal("person return lost the original detail or its scroll position")
+	}
+	rexCompleteDetailReveal(t, env, original, "冒险", 1000)
+	genreScroll := original.footScroll.Y
+	rexCompleteDetailClick(t, env, original, "冒险", 1000)
 	env.wait(t, "genre list", func() bool { return p.top().browse != nil && p.top().search.loaded })
 	if p.top().browse.Genre != "冒险" {
 		t.Fatal("lost genre filter")
 	}
 	clickEmbySecondary(t, env, "返回")
+	if p.top() != page || p.player != original || !original.detailOnly || original.footScroll.Y != genreScroll {
+		t.Fatal("genre return lost the original detail or its scroll position")
+	}
 	fake.mu.Lock()
 	fake.detail = plugin.WorkDetail{Card: plugin.CatalogCard{ID: "second", Title: "相似影片", ContentKind: "boxset"}}
 	fake.episodes = []plugin.EpisodeItem{{ID: "a", Title: "甲", Number: 1, Token: "a"}, {ID: "b", Title: "乙", Number: 2, Token: "b"}}
 	fake.mu.Unlock()
-	clickEmbySecondary(t, env, "相似影片")
+	rexCompleteDetailClick(t, env, original, "相似影片", 1000)
 	env.wait(t, "collection", func() bool { return env.tt.HasText("共 2 部") })
 	clickEmbySecondary(t, env, "返回")
-	if p.player != original || !p.player.detailOnly || !env.tt.HasText("山海") {
+	if p.top() != page || p.player != original || !p.player.detailOnly || !env.tt.HasText("山海") {
 		t.Fatal("back from related work lost the original detail")
 	}
 }

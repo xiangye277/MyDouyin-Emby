@@ -133,7 +133,7 @@ func localFileURLPath(raw string) string {
 	return filepath.Clean(p)
 }
 
-var embyLocalTabs = []string{"下载", "离线缓存", "导入"}
+var embyLocalTabs = []string{"下载", "缓存管理", "导入"}
 
 // Keep the legacy entry point on the same local-only rendering and playback rules.
 func (a *app) pluginEmbyLocalView(c *ui.Context, p *pluginApp) {
@@ -144,12 +144,18 @@ func clearEmbyCoverCache(cacheDir, pluginID string) bool {
 	if strings.TrimSpace(cacheDir) == "" || strings.TrimSpace(pluginID) == "" {
 		return false
 	}
+	if pluginID == "emby" {
+		return clearEmbyImageCache(cacheDir) == nil
+	}
 	return os.RemoveAll(filepath.Join(cacheDir, "plugin-covers", sanitizePluginFileID(pluginID))) == nil
 }
 
 func embyCoverCacheUsage(cacheDir, pluginID string) (count int, size int64) {
 	if strings.TrimSpace(cacheDir) == "" || strings.TrimSpace(pluginID) == "" {
 		return 0, 0
+	}
+	if pluginID == "emby" {
+		return embyImageCacheUsage(cacheDir)
 	}
 	root := filepath.Join(cacheDir, "plugin-covers", sanitizePluginFileID(pluginID))
 	_ = filepath.WalkDir(root, func(_ string, entry os.DirEntry, err error) error {

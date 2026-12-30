@@ -4,6 +4,7 @@ import {
   DEFAULT_TMDB_API,
   EmbyItem,
   EmbyPrefs,
+  getPrefs,
   normalizeBaseUrl,
   parseJSON,
   SEC_TMDB_KEY,
@@ -67,14 +68,138 @@ interface TmdbPayload {
 }
 
 function resolveTmdbBase(prefs: EmbyPrefs): string {
-  if (prefs.tmdbApiBase) {
-    try {
-      return normalizeBaseUrl(prefs.tmdbApiBase).baseUrl;
-    } catch {
-      return DEFAULT_TMDB_API;
-    }
+  const raw = (prefs.tmdbApiBase || DEFAULT_TMDB_API).trim();
+  // Do not silently redirect an invalid custom endpoint to the public API.
+  // Settings have already approved its origin; this only validates the path.
+  if (raw.length > 2048 || !/^https?:\/\//i.test(raw) || /[\s\\?#%]/.test(raw)) {
+    throw new Error("tmdb_invalid_base");
   }
-  return DEFAULT_TMDB_API;
+  try {
+    const url = new URL(raw);
+    if (url.username || url.password || !url.hostname || url.search || url.hash ||
+        !/^(?:\/[A-Za-z0-9_-]+)*\/*$/.test(url.pathname) || /(?:^|\/)\.{1,2}(?:\/|$)/.test(raw)) {
+      throw new Error("tmdb_invalid_base");
+    }
+    // Accept either an origin/prefix or an already-v3 base, never append /3/3.
+    const base = normalizeBaseUrl(raw).baseUrl.replace(/\/3$/, "");
+    return `${base}/3`;
+  } catch {
+    throw new Error("tmdb_invalid_base");
+  }
+}
+
+const MAX_TMDB_METADATA_BYTES = 2 * 1024 * 1024;
+const TMDB_TIMEOUT_MS = 15000;
+
+function tmdbCredential(): { token: string; bearer: boolean } {
+  const raw = (host.secretGet(SEC_TMDB_KEY) || "").trim();
+  const explicitBearer = /^Bearer(?:\s|$)/i.test(raw);
+  const token = explicitBearer ? raw.replace(/^Bearer\s*/i, "").trim() : raw;
+  if (!token) throw new Error("tmdb_not_configured");
+  if (/\s/.test(token)) throw new Error("tmdb_request_failed");
+  return { token, bearer: explicitBearer || (token.startsWith("eyJ") && token.includes(".")) };
+}
+
+function tmdbSafeFailure(err: unknown, timedOut: boolean): Error {
+  if (timedOut) return new Error("tmdb_timeout");
+  if (err instanceof Error) {
+    if (/^tmdb_(?:http_[1-5][0-9]{2}|not_configured|invalid_base|invalid_path|invalid_params|invalid_json|response_too_large|request_failed)$/.test(err.message)) {
+      return new Error(err.message);
+    }
+    if (err.name === "TimeoutError") return new Error("tmdb_timeout");
+    if (err.name === "AbortError") return new Error("tmdb_canceled");
+    // Inspect only for a known runtime category, never return the message/cause.
+    const cause = (err as Error & { cause?: unknown }).cause;
+    const reason = `${err.message} ${cause instanceof Error ? cause.message : typeof cause === "string" ? cause : ""}`;
+    if (reason.includes('redirect mode is "error"')) return new Error("tmdb_redirect_blocked");
+    if (/not allowed|origin.*(?:denied|blocked)/i.test(reason)) return new Error("tmdb_origin_blocked");
+  }
+  return new Error("tmdb_request_failed");
+}
+
+// Delegated v3 metadata requests reuse the existing secret and approved origin.
+// Neither callers nor returned data can select another origin or see the key.
+export async function requestTMDB(path: string, params: Record<string, unknown> = {}): Promise<Record<string, unknown> | unknown[]> {
+  return requestTMDBWithPrefs(path, params, getPrefs());
+}
+
+async function requestTMDBWithPrefs(path: string, params: Record<string, unknown>, prefs: EmbyPrefs): Promise<Record<string, unknown> | unknown[]> {
+  if (typeof path !== "string" || path.length > 2048 || path !== path.trim() ||
+      !/^\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*$/.test(path)) {
+    throw new Error("tmdb_invalid_path");
+  }
+  if (!params || typeof params !== "object" || Array.isArray(params) || Object.keys(params).length > 64) {
+    throw new Error("tmdb_invalid_params");
+  }
+  const query = new URLSearchParams();
+  query.set("language", "zh-CN");
+  for (const [name, value] of Object.entries(params)) {
+    const rangeFilter = /^\/discover\/(?:movie|tv)$/.test(path) && /^(?:air_date|first_air_date|primary_release_date|vote_count)\.(?:gte|lte)$/.test(name);
+    if ((!rangeFilter && !/^[a-z][a-z0-9_]*$/.test(name)) || name.length > 64 || name !== name.trim() ||
+        /^(api_key|access_token|authorization|auth|token|session_id|request_token)$/.test(name)) {
+      throw new Error("tmdb_invalid_params");
+    }
+    if (value === null || value === undefined) continue;
+    if (!["string", "number", "boolean"].includes(typeof value) ||
+        (typeof value === "number" && !Number.isFinite(value)) || String(value).length > 4096) {
+      throw new Error("tmdb_invalid_params");
+    }
+    query.set(name, String(value));
+  }
+  const { token: apiKey, bearer } = tmdbCredential();
+  const base = resolveTmdbBase(prefs);
+  const headers: Record<string, string> = { Accept: "application/json" };
+  if (bearer) {
+    headers.Authorization = `Bearer ${apiKey}`;
+  } else {
+    query.set("api_key", apiKey);
+  }
+  const signal = AbortSignal.timeout(TMDB_TIMEOUT_MS);
+  try {
+    // The runtime's existing fetch applies configured-origin checks. Do not
+    // grant origins here, follow redirects, or accept a URL from the caller.
+    const response = await fetch(`${base}${path}?${query.toString()}`, {
+      method: "GET", headers, redirect: "error", credentials: "omit", signal,
+    });
+    if (!response.ok) throw new Error(`tmdb_http_${response.status}`);
+    if (!response.body) throw new Error("tmdb_invalid_json");
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    const chunks: string[] = [];
+    let total = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > MAX_TMDB_METADATA_BYTES) {
+          await reader.cancel();
+          throw new Error("tmdb_response_too_large");
+        }
+        chunks.push(decoder.decode(value, { stream: true }));
+      }
+      chunks.push(decoder.decode());
+    } finally {
+      reader.releaseLock();
+    }
+    let data: unknown;
+    try {
+      data = JSON.parse(chunks.join(""));
+    } catch {
+      throw new Error("tmdb_invalid_json");
+    }
+    if (!data || typeof data !== "object") throw new Error("tmdb_invalid_json");
+    // An upstream error/proxy can echo the request even with status 200. Reject
+    // such responses while the credential is still confined to the script.
+    const serialized = JSON.stringify(data);
+    if (serialized.includes(apiKey) || serialized.includes(encodeURIComponent(apiKey)) ||
+        serialized.includes(JSON.stringify(apiKey).slice(1, -1))) {
+      throw new Error("tmdb_request_failed");
+    }
+    return data as Record<string, unknown> | unknown[];
+  } catch (err) {
+    throw tmdbSafeFailure(err, signal.aborted);
+  }
 }
 
 export function needsTmdbEnrichment(item: EmbyItem): boolean {
@@ -123,84 +248,83 @@ async function fetchTmdbHtmlPlatforms(
   }
 }
 
-export async function enrichItemWithTmdb(item: EmbyItem, prefs: EmbyPrefs): Promise<TmdbEnrichment | null> {
-  const apiKey = (host.secretGet(SEC_TMDB_KEY) || "").trim();
-  if (!apiKey) return null;
+function tmdbNumericID(raw: unknown): string {
+  if ((typeof raw !== "string" && typeof raw !== "number") || !/^[0-9]+$/.test(String(raw))) return "";
+  const id = Number(raw);
+  return Number.isSafeInteger(id) && id > 0 && id <= 4294967295 ? String(id) : "";
+}
 
-  const isTv = item.Type === "Series" || item.Type === "Season" || item.Type === "Episode";
+function tmdbMatchTitle(raw: unknown): string {
+  return typeof raw === "string" ? raw.normalize("NFKC").toLowerCase().replace(/[\s:：·・\-—–]+/g, "") : "";
+}
+
+function matchedTmdbSearchID(item: EmbyItem, results: unknown, mediaType: "tv" | "movie", year: number): string {
+  if (!Array.isArray(results)) return "";
+  const titles = new Set([tmdbMatchTitle(item.Name), tmdbMatchTitle(item.OriginalTitle)].filter(Boolean));
+  const matches = new Set<string>();
+  for (const value of results) {
+    if (!value || typeof value !== "object") continue;
+    const result = value as Record<string, unknown>;
+    const id = tmdbNumericID(result.id);
+    if (!id || (result.media_type && result.media_type !== mediaType)) continue;
+    const date = mediaType === "tv" ? result.first_air_date : result.release_date;
+    if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date) || Number(date.slice(0, 4)) !== year) continue;
+    const names = mediaType === "tv" ? [result.name, result.original_name] : [result.title, result.original_title];
+    if (!names.some((name) => titles.has(tmdbMatchTitle(name)))) continue;
+    matches.add(id);
+  }
+  // A title/year collision is not evidence of identity; never choose the first.
+  return matches.size === 1 ? [...matches][0] : "";
+}
+
+export async function enrichItemWithTmdb(item: EmbyItem, prefs: EmbyPrefs): Promise<TmdbEnrichment | null> {
+  // Their ProviderIds.Tmdb/name identify an episode or season, not a TV series.
+  // Callers must first resolve and validate the actual parent Series object.
+  if (item.Type === "Episode" || item.Type === "Season") return null;
+  const isTv = item.Type === "Series";
   const mediaType = isTv ? "tv" : "movie";
-  let tmdbId = (item.ProviderIds?.Tmdb || item.ProviderIds?.tmdb || "").trim();
-  const tmdbBase = resolveTmdbBase(prefs);
-  const isBearer = apiKey.startsWith("eyJ") && apiKey.includes(".");
+  const providerID = (item.ProviderIds?.Tmdb || item.ProviderIds?.tmdb || "").trim();
+  let tmdbId = tmdbNumericID(providerID);
+  if (providerID && !tmdbId) return null;
+  let tmdbBase: string;
+  try {
+    tmdbCredential();
+    tmdbBase = resolveTmdbBase(prefs);
+  } catch {
+    return null; // optional enrichment cannot invalidate usable native metadata
+  }
   if (!tmdbId) {
     const query = (item.Name || "").trim();
-    if (!query) return null;
+    const year = item.ProductionYear || 0;
+    if (!query || !Number.isInteger(year) || year < 1870 || year > 2200) return null;
     try {
-      const p = new URLSearchParams();
-      p.set("language", "zh-CN");
-      p.set("query", query);
-      if (!isBearer) p.set("api_key", apiKey);
-      if (item.ProductionYear && item.ProductionYear > 0) {
-        p.set(isTv ? "first_air_date_year" : "year", String(item.ProductionYear));
-      }
-      const headers: Record<string, string> = { Accept: "application/json" };
-      if (isBearer) headers["Authorization"] = `Bearer ${apiKey}`;
-      const resp = await fetch(`${tmdbBase}/3/search/${mediaType}?${p.toString()}`, { method: "GET", headers });
-      if (!resp.ok) return null;
-      const results = ((await resp.json()) as { results?: Array<{ id?: number; name?: string; title?: string; first_air_date?: string; release_date?: string }> }).results || [];
-      const year = String(item.ProductionYear || "");
-      const matched = results.find((r) => {
-        if (!r?.id) return false;
-        const date = r.first_air_date || r.release_date || "";
-        return !year || date.startsWith(year);
-      }) || results.find((r) => r?.id);
-      if (!matched?.id) return null;
-      tmdbId = String(matched.id);
+      const payload = await requestTMDBWithPrefs(`/search/${mediaType}`, {
+        query, [isTv ? "first_air_date_year" : "year"]: year,
+      }, prefs);
+      tmdbId = matchedTmdbSearchID(item, (payload as Record<string, unknown>).results, mediaType, year);
+      if (!tmdbId) return null;
     } catch {
       return null;
     }
   }
-  const cacheKey = `tmdb:v2:${mediaType}:${tmdbId}`;
+  const cacheKey = `tmdb:v3:${tmdbBase}:${mediaType}:${tmdbId}`;
 
   let data = parseJSON<TmdbPayload>(host.cacheGet(cacheKey));
   if (!data) {
     try {
-      const base = tmdbBase;
-      const params = new URLSearchParams();
-      params.set("language", "zh-CN");
-      params.set("append_to_response", "credits,translations,alternative_titles,images,watch/providers");
-      params.set("include_image_language", "zh,en,null");
-      if (!isBearer) {
-        params.set("api_key", apiKey);
-      }
-      const headers: Record<string, string> = { Accept: "application/json" };
-      if (isBearer) {
-        headers["Authorization"] = `Bearer ${apiKey}`;
-      }
-      const url = `${base}/3/${mediaType}/${encodeURIComponent(tmdbId)}?${params.toString()}`;
-      const resp = await fetch(url, { method: "GET", headers });
-      if (resp.ok) {
-        data = (await resp.json()) as TmdbPayload;
-      }
-      if (data) {
-        host.cacheSet(cacheKey, JSON.stringify(data));
-      }
+      const payload = await requestTMDBWithPrefs(`/${mediaType}/${tmdbId}`, {
+        append_to_response: "credits,translations,alternative_titles,images,watch/providers",
+        include_image_language: "zh,en,null",
+      }, prefs);
+      if (Array.isArray(payload)) return null;
+      if (payload.id !== undefined && tmdbNumericID(payload.id) !== tmdbId) return null;
+      data = payload as TmdbPayload;
+      host.cacheSet(cacheKey, JSON.stringify(data));
     } catch {
-      data = null;
+      return null;
     }
   }
-  if (!data) {
-    const htmlPlatforms = await fetchTmdbHtmlPlatforms(mediaType, tmdbId);
-    return htmlPlatforms.length > 0
-      ? {
-          tmdbId,
-          platforms: htmlPlatforms.map((p) => ({
-            name: p.name,
-            logoUrl: `https://image.tmdb.org/t/p/w92${p.filePath}`,
-          })),
-        }
-      : null;
-  }
+  if (!data) return null;
 
   const out: TmdbEnrichment = {};
   out.tmdbId = tmdbId;

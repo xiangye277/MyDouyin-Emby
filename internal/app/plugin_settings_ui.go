@@ -25,6 +25,7 @@ func init() {
 type pluginSettingsState struct {
 	open             bool
 	embyPlaybackOnly bool
+	embyDataOnly     bool
 	loading          bool
 	busy             bool
 	loaded           bool
@@ -173,6 +174,7 @@ func (a *app) pluginOpenSettings(p *pluginApp) {
 		return
 	}
 	p.settings.embyPlaybackOnly = false
+	p.settings.embyDataOnly = false
 	p.settings.open = true
 	p.settings.err = ""
 	p.settings.notice = ""
@@ -295,6 +297,12 @@ func (a *app) pluginCallSettingAction(p *pluginApp, actionID string, payload map
 			}
 			if res.Reload {
 				a.pluginReloadContent(p)
+			} else if p.id == "emby" && (actionID == "set_tmdb_key" || actionID == "set_tmdb_api_base") {
+				// Metadata credentials change independently from playback. Retry
+				// failed sources immediately, without stopping the current stream.
+				embyCancelMetadata(p)
+				p.rexEnhance.cancel()
+				p.rexEnhance = nil
 			}
 		})
 	}()
@@ -307,6 +315,11 @@ func (a *app) pluginSettingsDialog(c *ui.Context, p *pluginApp) {
 	prefix := "pl-" + p.id + "-settings"
 	hasDecl := pluginHasDeclarativeSettings(p)
 	playbackOnly := p.id == "emby" && p.settings.embyPlaybackOnly && hasDecl
+	dataOnly := p.id == "emby" && p.settings.embyDataOnly
+	if dataOnly {
+		prefix += "-data"
+		playbackOnly = false
+	}
 	// Scope the view, not the schema: actions, drafts and refreshes still use
 	// the complete plugin settings. Keep its scroll position separate, too.
 	sections := p.settings.schema.Sections
@@ -359,15 +372,28 @@ func (a *app) pluginSettingsDialog(c *ui.Context, p *pluginApp) {
 					}
 				})
 
-				if !playbackOnly {
+				if p.id == "emby" {
+					ui.Row(c.Key(prefix + "-categories")).Gap(6).Wrap().Children(func() {
+						for _, opt := range []struct {
+							label      string
+							play, data bool
+						}{{"连接与全部", false, false}, {"播放", true, false}, {"数据与缓存", false, true}} {
+							if a.embyRexPill(c, prefix+"-category-"+opt.label, opt.label, playbackOnly == opt.play && dataOnly == opt.data) {
+								p.settings.embyPlaybackOnly = opt.play
+								p.settings.embyDataOnly = opt.data
+							}
+						}
+					})
+				}
+				if !playbackOnly && !dataOnly {
 					a.pluginRenderThemeSettingsSection(c, p, prefix+"-theme")
 				}
 
-				if !hasDecl {
+				if !hasDecl && !dataOnly {
 					return
 				}
 
-				if status := strings.TrimSpace(p.settings.schema.Status); !playbackOnly && status != "" {
+				if status := strings.TrimSpace(p.settings.schema.Status); !playbackOnly && !dataOnly && status != "" {
 					var stBg, stBd, stFg ui.Color
 					switch strings.ToLower(strings.TrimSpace(p.settings.schema.StatusTone)) {
 					case "ok":
@@ -401,11 +427,21 @@ func (a *app) pluginSettingsDialog(c *ui.Context, p *pluginApp) {
 				}
 
 				scroll := ui.Scroll(c.Key(prefix + "-scroll")).MaxHeight(maxBodyH)
-				if !playbackOnly {
+				if p.id == "emby" {
+					scroll.Scrollbars(false)
+				}
+				if !playbackOnly && !dataOnly {
 					scroll.TrackScroll(&p.settings.scroll)
 				}
 				scroll.Children(func() {
 					ui.Column(c.Key(prefix+"-body")).Gap(12).Padding(0, 4, 4, 0).Children(func() {
+						if dataOnly {
+							a.embyRexDataView(c, p, prefix)
+							return
+						}
+						if playbackOnly {
+							a.embyRexOnlineSkipSetting(c, prefix)
+						}
 						if p.settings.loading && !p.settings.loaded {
 							ui.Text(c, tl("加载中…")).FontSize(13).TextColor(pal.muted).Padding(16, 4)
 							return

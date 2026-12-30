@@ -28,6 +28,7 @@ import (
 	"douyin/internal/hub"
 	"douyin/internal/netproxy"
 	"douyin/internal/plugin"
+	"douyin/internal/rexmeta"
 	"douyin/internal/yt"
 )
 
@@ -670,11 +671,20 @@ type pluginApp struct {
 	rexCoverCounting   bool
 	rexCoverCount      int
 	rexCoverBytes      int64
+	rexHealth          embyHealthState
 	rexRatings         map[string]map[string]string
 	rexRatingsAt       map[string]time.Time
 	rexRatingBusy      map[string]bool
+	rexMetadata        map[string]rexmeta.Result
+	rexMetadataState   map[string]*embyRexMetadataState
+	rexEnhance         *embyRexEnhancementState
+	rexHomeCtx         context.Context
+	rexHomeCancel      context.CancelFunc
+	rexResRemote       bool
+	rexResSourceChosen bool
 	rexResLoaded       bool
 	rexResLoading      bool
+	rexResLoadGen      uint64
 	rexResRunning      bool
 	rexResRunGen       uint64
 	rexResModule       int // 0 = list, otherwise module index + 1
@@ -695,6 +705,7 @@ type pluginApp struct {
 	homeLoading         bool
 	rexHomeSkeleton     bool
 	rexHomeAppendFailed bool
+	rexHomeBatches int // successful base pages, including empty library batches
 	homeErr             string
 	homeGen             int
 	homeScroll          ui.ScrollState
@@ -1184,6 +1195,9 @@ func (p *pluginApp) initImages(a *app) {
 		im.slots = make(chan struct{}, 16)
 		im.soft = make(chan struct{}, 4)
 	}
+	if p.id == "emby" {
+		configureEmbyImages(im, a.cacheDir)
+	}
 	p.img = im
 }
 
@@ -1280,6 +1294,22 @@ func (a *app) pluginSuspend(id string) {
 		return
 	}
 	if p := a.plugins[id]; p != nil {
+		if p.id == "emby" {
+			if p.rexHomeCancel != nil {
+				p.rexHomeCancel()
+				p.rexHomeCancel = nil
+				p.rexHomeCtx = nil
+				p.homeGen++
+			}
+			p.homeLoading, p.rexHomeSkeleton = false, false
+			embyPauseMetadata(p)
+			p.rexEnhance.cancel()
+			p.rexEnhance = nil
+			if p.player != nil {
+				pluginCancelEmbyDetail(p.player)
+				p.player.detailLoading = false
+			}
+		}
 		p.closeWebLogin()
 		p.stopQR()
 		p.closeCookieWebLogin()
@@ -1415,6 +1445,9 @@ func (a *app) pluginPopFor(p *pluginApp) bool {
 	}
 	if prev := p.top(); p.id == "emby" && prev != nil && prev.kind == pluginPagePlayer && prev.player != nil && prev.player.detailOnly {
 		p.player = prev.player
+		if !p.player.detailLoaded && !p.player.detailLoading {
+			a.pluginLoadDetailAndEpisodes(p, p.player, false)
+		}
 	}
 	return true
 }
@@ -1650,7 +1683,7 @@ func (a *app) pluginLoadHomeFor(p *pluginApp, more bool) {
 }
 
 func (a *app) pluginLoadHomeWithSnapshot(p *pluginApp, more, keepSnapshot bool) {
-	if p == nil || p.inst == nil || p.homeLoading {
+	if p == nil || p.inst == nil || (p.homeLoading && (p.id != "emby" || more)) {
 		return
 	}
 	cursor := ""
@@ -1661,6 +1694,12 @@ func (a *app) pluginLoadHomeWithSnapshot(p *pluginApp, more, keepSnapshot bool) 
 		cursor = p.homeCursor
 	} else {
 		p.homeGen++
+		if p.id == "emby" {
+			// A deliberate full refresh invalidates private library matches;
+			// automatic pagination must not tear down settled recommendations.
+			p.rexEnhance.cancel()
+			p.rexEnhance = nil
+		}
 		if !keepSnapshot {
 			p.homeSections = nil
 			p.homeSecIndex = map[string]int{}
@@ -1678,16 +1717,27 @@ func (a *app) pluginLoadHomeWithSnapshot(p *pluginApp, more, keepSnapshot bool) 
 	p.rexHomeAppendFailed = false
 	p.homeErr = ""
 	gen := p.homeGen
+	basePending := true // owned by UI callbacks, not later pages in this generation
+	inst, accountGen := p.inst, p.rexAccountGen
+	requestCtx := context.Background()
+	if p.id == "emby" {
+		if !more || p.rexHomeCtx == nil || p.rexHomeCtx.Err() != nil {
+			if p.rexHomeCancel != nil {
+				p.rexHomeCancel()
+			}
+			p.rexHomeCtx, p.rexHomeCancel = context.WithCancel(context.Background())
+		}
+		requestCtx = p.rexHomeCtx
+	}
 	if p.id == "emby" && !more {
 		time.AfterFunc(250*time.Millisecond, func() {
 			a.post(func() {
-				if a.pluginAlive(p) && p.homeGen == gen && p.homeLoading {
+				if basePending && a.pluginEmbyHomeRequestCurrent(p, inst, gen, accountGen, requestCtx) && p.homeLoading {
 					p.rexHomeSkeleton = true
 				}
 			})
 		})
 	}
-	inst := p.inst
 	var comicMgr *comic.Manager
 	var comicExploreSrc string
 	var comicExploreTab int
@@ -1697,23 +1747,27 @@ func (a *app) pluginLoadHomeWithSnapshot(p *pluginApp, more, keepSnapshot bool) 
 		comicExploreTab = p.comic.explore.tabIdx
 	}
 	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), pluginRequestTimeout)
+		ctx, cancel := context.WithTimeout(requestCtx, pluginRequestTimeout)
 		var (
 			feed           plugin.HomeFeed
+			enrichment     plugin.EnrichmentRequest
 			err            error
 			chosenComicSrc string
 			chosenComicTab int
 		)
 		if comicMgr != nil {
 			feed, chosenComicSrc, chosenComicTab, err = pluginComicFetchHomeFeed(ctx, comicMgr, comicExploreSrc, comicExploreTab, cursor, more)
+		} else if p.id == "emby" {
+			feed, enrichment, err = pluginEmbyBaseHome(ctx, inst, cursor)
 		} else {
 			feed, err = inst.HomeFeed(ctx, cursor)
 		}
 		cancel()
 		a.post(func() {
-			if !a.pluginAlive(p) || p.homeGen != gen {
+			if !a.pluginAlive(p) || p.homeGen != gen || (p.id == "emby" && !a.pluginEmbyHomeRequestCurrent(p, inst, gen, accountGen, requestCtx)) {
 				return
 			}
+			basePending = false
 			p.homeLoading = false
 			p.rexHomeSkeleton = false
 			if err != nil {
@@ -1786,6 +1840,10 @@ func (a *app) pluginLoadHomeWithSnapshot(p *pluginApp, more, keepSnapshot bool) 
 			if !more {
 				a.pluginSyncReading(p, true)
 			}
+			if p.id == "emby" {
+				if !more {p.rexHomeBatches=0};p.rexHomeBatches++
+				a.pluginEmbyEnrichHome(p, inst, gen, accountGen, requestCtx, enrichment)
+			}
 		})
 	}()
 }
@@ -1801,12 +1859,13 @@ func (a *app) pluginLoadChannelsFor(p *pluginApp, force bool) {
 	gen := p.dynChannelsGen
 	p.dynChannelsLoading = true
 	inst := p.inst
+	accountGen := p.rexAccountGen
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), pluginRequestTimeout)
 		specs, err := inst.Channels(ctx)
 		cancel()
 		a.post(func() {
-			if !a.pluginAlive(p) || p.dynChannelsGen != gen {
+			if !a.pluginAlive(p) || p.dynChannelsGen != gen || (p.id == "emby" && (p.inst != inst || p.rexAccountGen != accountGen)) {
 				return
 			}
 			p.dynChannelsLoading = false

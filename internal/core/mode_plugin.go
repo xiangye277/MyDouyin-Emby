@@ -218,6 +218,7 @@ type pluginPlaySession struct {
 	episodeToken  string
 	playSessionID string
 	mediaSourceID string
+	connectionID  string
 	lastPosSec    float64
 	lastDurSec    float64
 	stopped       bool
@@ -2300,6 +2301,7 @@ func (p *pluginMode) startPlayProgressSession(scope *PlayScope, variantID, epID,
 		episodeToken:  epToken,
 		playSessionID: res.PlaySessionID,
 		mediaSourceID: res.MediaSourceID,
+		connectionID:  res.ConnectionID,
 		lastPosSec:    posSec,
 		lastDurSec:    durationSec,
 		isLive:        isLive,
@@ -2320,6 +2322,7 @@ func (p *pluginMode) startPlayProgressSession(scope *PlayScope, variantID, epID,
 		DurationSec:   durationSec,
 		PlaySessionID: res.PlaySessionID,
 		MediaSourceID: res.MediaSourceID,
+		ConnectionID:  res.ConnectionID,
 	})
 
 	scope.OnRelease(func() {
@@ -2340,6 +2343,7 @@ func (p *pluginMode) startPlayProgressSession(scope *PlayScope, variantID, epID,
 			DurationSec:   cur.lastDurSec,
 			PlaySessionID: cur.playSessionID,
 			MediaSourceID: cur.mediaSourceID,
+			ConnectionID:  cur.connectionID,
 		}
 		p.mu.Unlock()
 		p.emitPlayProgressAsync(ev)
@@ -2826,10 +2830,14 @@ func (p *pluginMode) Report(_ context.Context, r ProgressReport) error {
 				DurationSec:   st.lastDurSec,
 				PlaySessionID: st.playSessionID,
 				MediaSourceID: st.mediaSourceID,
+				ConnectionID:  st.connectionID,
 			}
 		}
 	} else {
 		reqTok, reqEpID := decodePluginEpisodeID(r.EpisodeID)
+		// A missing session cannot establish its connection owner. Do not borrow
+		// the latest same-work session's identity: new Emby drops this unbound
+		// event, while older and unrelated plugins keep their legacy behavior.
 		posSec := float64(r.PositionSec)
 		durSec := float64(r.DurationSec)
 		if meta.isLive {

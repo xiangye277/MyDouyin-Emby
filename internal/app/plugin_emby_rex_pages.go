@@ -26,14 +26,11 @@ var (
 	embyRexGreen    = ui.Hex("#52B54B")
 )
 
-func (a *app) embyRexPageHeader(c *ui.Context, prefix, title, english, subtitle string, right func()) {
+func (a *app) embyRexPageHeader(c *ui.Context, prefix, title, _ string, subtitle string, right func()) {
 	ui.Row(c.Key(prefix + ":page-head")).AlignItems(ui.Center).Gap(12).Children(func() {
 		ui.Column(c.Key(prefix + ":page-head-copy")).Grow(1).Shrink(1).MinWidth(0).Gap(3).Children(func() {
 			ui.Row(c.Key(prefix + ":page-head-title")).Gap(10).AlignItems(ui.Baseline).Children(func() {
 				rawText(c, title).FontSize(32).FontWeight(boldWeight(700)).TextColor(white).SingleLine()
-				if english != "" {
-					rawText(c, english).FontSize(16).TextColor(ui.RGBA(255, 255, 255, 0.42)).SingleLine()
-				}
 			})
 			if subtitle != "" {
 				rawText(c, subtitle).FontSize(12).TextColor(embyRexMuted).SingleLine()
@@ -157,7 +154,18 @@ func (a *app) pluginEmbyRexMineView(c *ui.Context, p *pluginApp) {
 		}
 	}
 	subCount := len(embyCoreSubscriptions(a))
-	ui.Scroll(c.Key(prefix+"-scroll")).Grow(1).Background(embyRexBg).
+	watching, later := 0, 0
+	if p.hist != nil {
+		for _, entry := range p.hist.List() {
+			if entry.PositionSec > 0 && !plugin.PlayedThrough(entry.PositionSec, entry.DurationSec) {
+				watching++
+			}
+		}
+	}
+	if p.watchlist != nil {
+		later = len(p.watchlist.List())
+	}
+	ui.Scroll(c.Key(prefix+"-scroll")).Grow(1).Scrollbars(false).Background(embyRexBg).
 		Padding(20, 24, 36, 24).Gap(18).Children(func() {
 		a.embyRexPageHeader(c, prefix, "我的", "Settings", "MyEmby · 连接、播放偏好与数据", nil)
 
@@ -170,7 +178,7 @@ func (a *app) pluginEmbyRexMineView(c *ui.Context, p *pluginApp) {
 				}
 				ui.Box(c.Key(prefix + ":status-dot")).Width(9).Height(9).Radius(999).Background(dot)
 				ui.Column(c.Key(prefix + ":status-copy")).Grow(1).Gap(2).Children(func() {
-					rawText(c, "EMBY CONNECTION").FontSize(10).FontWeight(boldWeight(700)).
+					rawText(c, "连接状态").FontSize(10).FontWeight(boldWeight(700)).
 						TextColor(embyRexFaint).SingleLine()
 					rawText(c, status).FontSize(24).FontWeight(boldWeight(700)).TextColor(white).SingleLine()
 					rawText(c, detail).FontSize(12).TextColor(embyRexMuted).SingleLine()
@@ -179,25 +187,32 @@ func (a *app) pluginEmbyRexMineView(c *ui.Context, p *pluginApp) {
 					a.pluginOpenSettings(p)
 				}
 			})
-			ui.Row(c.Key(prefix + ":status-stats")).Gap(26).Wrap().Children(func() {
-				stat := func(label, value string) {
-					ui.Column(c).Gap(2).Children(func() {
-						rawText(c, value).FontSize(18).FontWeight(boldWeight(700)).TextColor(white).SingleLine()
-						rawText(c, label).FontSize(11).TextColor(embyRexMuted).SingleLine()
+			ui.Row(c.Key(prefix + ":status-stats")).Gap(10).Wrap().Children(func() {
+				stat := func(label, value string, pick func()) {
+					button := ui.ButtonBase(c.Key(prefix+":overview:"+label)).MinWidth(102).Height(68).Padding(10, 14).Column().Gap(3).Radius(12).Label(tl("查看" + label)).Background(embyRexSurface2)
+					button.Children(func() {
+						rawText(c, value).FontSize(23).FontWeight(700).TextColor(white)
+						rawText(c, tl(label)).FontSize(11.5).TextColor(embyRexMuted)
 					})
+					if button.Clicked() {
+						pick()
+					}
 				}
-				stat("媒体库", fmt.Sprintf("%d", libCount))
-				stat("订阅", fmt.Sprintf("%d", subCount))
-				stat("已加载片单", fmt.Sprintf("%d", len(p.homeSections)))
-				stat("插件版本", p.manifest.Version)
+				stat("在看", fmt.Sprint(watching), func() { p.rexWatchingTab = 0; a.pluginSelectRootFor(p, pluginRootWatching) })
+				stat("待看", fmt.Sprint(later), func() { p.rexWatchingTab = 1; a.pluginSelectRootFor(p, pluginRootWatching) })
+				stat("订阅", fmt.Sprint(subCount), func() { p.rexWatchingTab = 3; a.pluginSelectRootFor(p, pluginRootWatching) })
+				stat("媒体库", fmt.Sprint(libCount), func() { a.pluginSelectRootFor(p, pluginRootCatalog) })
+				ui.Column(c).Padding(10).Gap(5).Children(func() {
+					rawText(c, p.manifest.Version).FontSize(14).TextColor(white)
+					rawText(c, tl("插件版本")).FontSize(11).TextColor(embyRexMuted)
+				})
 			})
 		})
 
-		group := func(title, english string, rows func()) {
+		group := func(title, _ string, rows func()) {
 			ui.Column(c.Key(prefix + ":group:" + title)).Gap(8).Children(func() {
 				ui.Row(c.Key(prefix + ":group-head:" + title)).Gap(8).AlignItems(ui.Baseline).Children(func() {
 					rawText(c, title).FontSize(14).FontWeight(boldWeight(700)).TextColor(ui.RGBA(255, 255, 255, 0.82)).SingleLine()
-					rawText(c, english).FontSize(11.5).TextColor(embyRexFaint).SingleLine()
 				})
 				ui.Column(c.Key(prefix+":group-body:"+title)).Gap(1).Radius(14).Clip().
 					Background(embyRexBorder).Border(1, embyRexBorder).Children(rows)
@@ -233,14 +248,15 @@ func (a *app) pluginEmbyRexMineView(c *ui.Context, p *pluginApp) {
 				a.pluginOpenSettings(p)
 				p.settings.embyPlaybackOnly = true
 			})
-			a.embyRexSimpleRow(c, prefix+":skip-info", "片头片尾规则", "在播放具体影片或剧集时，从播放器的「片头片尾」菜单设置。", "")
+			row("skip-info", "↠", "片头片尾", "在线时间点、自动跳过与手动规则优先级", onOff(a.embyOnlineAutoSkip, "自动", "按钮"), func() { a.embyOpenDataSettings(p) })
 		})
 		group("数据与资源", "Library & Data", func() {
 			row("catalog", "▦", "影视库", "浏览已连接服务器的媒体库", "", func() { a.pluginSelectRootFor(p, pluginRootCatalog) })
-			row("local", "▣", "本地与离线", "下载、封面缓存和本地媒体导入", "", func() { a.pluginSelectRootFor(p, pluginRootLocal) })
+			row("local", "▣", "本地与下载", "已下载文件、本地媒体导入与缓存管理", "", func() { a.pluginSelectRootFor(p, pluginRootLocal) })
+			row("health", "◉", "数据源与缓存", "来源状态、公开资料与图片缓存清理", "", func() { a.embyOpenDataSettings(p) })
 		})
 		group("模块", "Modules", func() {
-			row("resources", "▤", "Rex 资源库", "浏览模块目录与函数", "", func() { a.pluginSelectRootFor(p, pluginRootResources) })
+			row("resources", "▤", "Rex 资源库", "已接入功能、可执行模块与授权边界", "", func() { a.pluginSelectRootFor(p, pluginRootResources) })
 		})
 		group("追剧提醒", "Tracking", func() {
 			row("subs", "✦", "订阅剧集", "查看已订阅的剧集", fmt.Sprintf("%d 项", subCount), func() {
@@ -279,10 +295,10 @@ func (a *app) pluginEmbyRexWatchingView(c *ui.Context, p *pluginApp) {
 	wideH := min(float32(208), wideW*9/16)
 	posterCols := max(1, min(7, int((contentW+14)/(160+14))))
 	posterW := (contentW - 14*float32(posterCols-1)) / float32(posterCols)
-	ui.Scroll(c.Key(prefix+"-scroll")).Grow(1).Background(embyRexBg).
+	ui.Scroll(c.Key(prefix+"-scroll")).Grow(1).Scrollbars(false).Background(embyRexBg).
 		Padding(20, 24, 36, 24).Gap(18).Children(func() {
 		a.embyRexPageHeader(c, prefix, "在看", "Watching", "继续观看、待看、收藏、订阅、下载与日历", nil)
-		ui.ScrollHorizontal(c.Key(prefix + ":tabs")).Height(40).Gap(6).Children(func() {
+		ui.ScrollHorizontal(c.Key(prefix + ":tabs")).Scrollbars(false).Height(40).Gap(6).Children(func() {
 			for i, label := range embyWatchingTabs {
 				i := i
 				if a.embyRexPill(c, fmt.Sprintf("%s:tab:%d", prefix, i), label, i == p.rexWatchingTab) {
@@ -401,7 +417,7 @@ func (a *app) pluginEmbyRexWatchingView(c *ui.Context, p *pluginApp) {
 				}
 			}
 			if len(jobs) == 0 {
-				empty("暂无下载内容", "在详情页选择清晰度下载后，会出现在这里")
+				empty("暂无下载内容", "此处显示 MyEmby 下载任务；本机已有文件请前往「本地 → 导入」")
 				return
 			}
 			ui.Column(c.Key(prefix + ":downloads")).Gap(8).Children(func() {
@@ -410,24 +426,11 @@ func (a *app) pluginEmbyRexWatchingView(c *ui.Context, p *pluginApp) {
 				}
 			})
 		case 5:
-			if !p.rexCalendarLoading {
-				refresh := a.embyRexActionButton(c, prefix+":calendar-refresh", "刷新排期")
-				if refresh || time.Since(p.rexCalendarAt) >= 10*time.Minute {
-					p.rexCalendarLoading = true
-					p.rexCalendarGen++
-					gen := p.rexCalendarGen
-					dir := a.pluginProfileDir()
-					go func() {
-						rows := embyCalendarForSubscriptions(embySubscriptionsInDir(dir))
-						a.postTab(p, func() {
-							if a.pluginAlive(p) && p.rexCalendarGen == gen {
-								p.rexCalendarRows, p.rexCalendarAt, p.rexCalendarLoading = rows, time.Now(), false
-							}
-						})
-					}()
-				}
+			subs := embyCoreSubscriptions(a)
+			if !p.rexCalendarLoading && a.embyRexActionButton(c, prefix+":calendar-refresh", "刷新排期") {
+				a.embyRexRefreshSubscribedCalendar(p, subs)
 			}
-			rows := p.rexCalendarRows
+			rows := a.embyRexSubscribedCalendar(p, subs)
 			if p.rexCalendarLoading {
 				rawText(c, "正在加载排期…").FontSize(13).TextColor(embyRexMuted).SingleLine()
 				if len(rows) == 0 {
@@ -592,7 +595,7 @@ func (a *app) pluginEmbyRexLocalView(c *ui.Context, p *pluginApp) {
 		p.rexLocalTab = 0
 	}
 	prefix := "pl-" + p.id + "-rex-local"
-	ui.Scroll(c.Key(prefix+"-scroll")).Grow(1).Background(embyRexBg).
+	ui.Scroll(c.Key(prefix+"-scroll")).Grow(1).Scrollbars(false).Background(embyRexBg).
 		Padding(20, 24, 36, 24).Gap(16).Children(func() {
 		a.embyRexPageHeader(c, prefix, "本地", "Local", "MyEmby · 本机媒体与离线内容", nil)
 		winW, _ := a.roomSize(c)
@@ -604,7 +607,7 @@ func (a *app) pluginEmbyRexLocalView(c *ui.Context, p *pluginApp) {
 			tools = ui.Row(c.Key(prefix + ":tabs-search")).AlignItems(ui.Center).Gap(10)
 		}
 		tools.Children(func() {
-			ui.ScrollHorizontal(c.Key(prefix + ":tabs")).Grow(1).MinWidth(0).Height(40).Gap(6).Children(func() {
+			ui.ScrollHorizontal(c.Key(prefix + ":tabs")).Scrollbars(false).Grow(1).MinWidth(0).Height(40).Gap(6).Children(func() {
 				for i, label := range embyLocalTabs {
 					i := i
 					if a.embyRexPill(c, fmt.Sprintf("%s:tab:%d", prefix, i), label, i == p.rexLocalTab) {
@@ -637,47 +640,11 @@ func (a *app) pluginEmbyRexLocalView(c *ui.Context, p *pluginApp) {
 		}
 		switch p.rexLocalTab {
 		case 1:
-			if !p.rexCoverCounting && time.Since(p.rexCoverUsageAt) > 30*time.Second {
-				p.rexCoverCounting = true
-				cacheDir, id := a.cacheDir, p.id
-				go func() {
-					count, size := embyCoverCacheUsage(cacheDir, id)
-					a.postTab(p, func() {
-						if a.pluginAlive(p) {
-							p.rexCoverCount, p.rexCoverBytes = count, size
-							p.rexCoverUsageAt, p.rexCoverCounting = time.Now(), false
-						}
-					})
-				}()
+			if !match("缓存管理 封面 图片 公共资料 评分 发现") {
+				a.embyRexEmpty(c, prefix+":cache-no-match", "没有匹配的缓存", "")
+				return
 			}
-			ui.Column(c.Key(prefix+":cache")).FillWidth().Padding(22, 22).Radius(18).Gap(10).
-				Background(embyRexSurface).Border(1, embyRexBorder).Children(func() {
-				rawText(c, "离线缓存").FontSize(18).FontWeight(boldWeight(700)).TextColor(white).SingleLine()
-				rawText(c, "只清理应用自身的 Emby 封面缓存，不删除下载文件或用户媒体。").FontSize(12.5).TextColor(embyRexMuted).MaxLines(2)
-				if p.rexCoverCounting {
-					rawText(c, "正在统计封面缓存…").FontSize(12).TextColor(embyRexMuted).SingleLine()
-					return
-				}
-				if p.rexCoverCount == 0 {
-					a.embyRexEmpty(c, prefix+":cache-empty", "暂无离线缓存", "此处仅统计封面缓存")
-					return
-				}
-				if !match("封面缓存 图片") {
-					a.embyRexEmpty(c, prefix+":cache-no-match", "没有匹配的缓存", "")
-					return
-				}
-				a.embyRexSimpleRow(c, prefix+":cover-usage", "封面缓存", fmt.Sprintf("%d 个文件 · %.1f MiB", p.rexCoverCount, float64(p.rexCoverBytes)/(1024*1024)), "")
-				if a.embyRexActionButton(c, prefix+":clear-covers", "清理封面缓存") {
-					if a.cacheDir == "" {
-						a.toast = "当前没有可清理的缓存"
-					} else if !clearEmbyCoverCache(a.cacheDir, p.id) {
-						a.toast = "缓存清理失败"
-					} else {
-						a.toast = "已清理 Emby 封面缓存"
-						p.rexCoverCount, p.rexCoverBytes, p.rexCoverUsageAt = 0, 0, time.Now()
-					}
-				}
-			})
+			a.embyRexCachePanel(c, p, prefix)
 		case 2:
 			panel := ui.Column(c.Key(prefix+":import")).FillWidth().Padding(22, 22).Radius(18).Gap(10).
 				Background(embyRexSurface).Border(1, embyRexBorder)

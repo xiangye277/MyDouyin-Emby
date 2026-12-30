@@ -18,7 +18,7 @@ declare const host: {
   nowMillis(): number;
 };
 
-export const PLUGIN_VERSION = "0.1.7";
+export const PLUGIN_VERSION = "0.1.14";
 export const CLIENT_NAME = "MyDouyin";
 export const COMPAT_CLIENT_NAME = "Emby for Android";
 export const TICKS_PER_SECOND = 10_000_000;
@@ -61,6 +61,13 @@ export interface DraftConnection {
   authMode?: AuthMode;
   username?: string;
   apiUserId?: string;
+}
+
+// Runtime-only snapshot. Never persist or return this object; requests and
+// artwork made after an await must not combine an old server with a new token.
+export interface RequestConnection extends ActiveConnection {
+  requestToken: string;
+  requestScope: string;
 }
 
 export interface EmbyLibraryPref {
@@ -120,6 +127,7 @@ export interface EmbyPerson {
   Name: string;
   Role?: string;
   Type?: string;
+  PrimaryImageTag?: string;
 }
 
 export interface EmbyMediaStream {
@@ -135,6 +143,13 @@ export interface EmbyMediaStream {
   BitRate?: number;
   Channels?: number;
   ChannelLayout?: string;
+  AverageFrameRate?: number;
+  RealFrameRate?: number;
+  SampleRate?: number;
+  BitDepth?: number;
+  ColorPrimaries?: string;
+  ColorSpace?: string;
+  ColorTransfer?: string;
   VideoRange?: string;
   VideoRangeType?: string;
   IsDefault?: boolean;
@@ -143,6 +158,12 @@ export interface EmbyMediaStream {
   DeliveryMethod?: string;
   DeliveryUrl?: string;
   Profile?: string;
+}
+
+export interface EmbyChapter {
+  StartPositionTicks?: number;
+  MarkerType?: string;
+  ChapterIndex?: number;
 }
 
 export interface EmbyMediaSource {
@@ -158,6 +179,7 @@ export interface EmbyMediaSource {
   SupportsTranscoding?: boolean;
   TranscodingUrl?: string;
   MediaStreams?: EmbyMediaStream[];
+  Chapters?: EmbyChapter[];
 }
 
 export interface EmbyItem {
@@ -169,6 +191,7 @@ export interface EmbyItem {
   Overview?: string;
   ProductionYear?: number;
   PremiereDate?: string;
+  DateCreated?: string;
   CommunityRating?: number;
   OfficialRating?: string;
   Genres?: string[];
@@ -176,6 +199,8 @@ export interface EmbyItem {
   People?: EmbyPerson[];
   ProviderIds?: Record<string, string>;
   ImageTags?: Record<string, string>;
+  ParentLogoItemId?: string;
+  ParentLogoImageTag?: string;
   BackdropImageTags?: string[];
   ParentBackdropItemId?: string;
   ParentBackdropImageTags?: string[];
@@ -392,6 +417,36 @@ export function getActiveToken(): string {
   return (host.secretGet(SEC_ACTIVE_TOKEN) || "").trim();
 }
 
+// An opaque authorization-scope label, not a credential. Capture it together
+// with conn/token at resolve time; playback events must echo it unchanged.
+export function connectionIdentity(conn: ActiveConnection, token: string): string {
+  if (!token) return "";
+  return host.sha256Hex(JSON.stringify(["emby-connection-v1", conn.serverUrl, conn.apiPrefix, conn.userId, token]));
+}
+
+export function isCurrentConnection(identity: string): boolean {
+  const conn = getActiveConn();
+  return Boolean(identity && conn && connectionIdentity(conn, getActiveToken()) === identity);
+}
+
+export function captureConnection(): RequestConnection | null {
+  const conn = getActiveConn();
+  const token = getActiveToken();
+  if (!conn || !token) return null;
+  return { ...conn, requestToken: token, requestScope: connectionIdentity(conn, token) };
+}
+
+export function assertCurrentConnection(conn: ActiveConnection): void {
+  const scope = (conn as RequestConnection).requestScope;
+  if (scope && !isCurrentConnection(scope)) throw new Error("Emby 连接已更改，请重新加载");
+}
+
+export function connectionCacheKey(conn: ActiveConnection, key: string): string {
+  const snapshot = conn as RequestConnection;
+  const scope = snapshot.requestScope || connectionIdentity(conn, getActiveToken());
+  return `connection:${scope}:${key}`;
+}
+
 export function computeDesiredOrigins(conn: ActiveConnection | null, prefs: EmbyPrefs): string[] {
   const origins: string[] = [];
   const pushUnique = (origin: string) => {
@@ -503,11 +558,13 @@ export async function embyRequest<T>(
   path: string,
   opts?: {
     method?: string;
+    token?: string;
     query?: Record<string, string | number | boolean | undefined>;
     body?: unknown;
   },
 ): Promise<T> {
-  const token = getActiveToken();
+  assertCurrentConnection(conn);
+  const token = opts?.token ?? (conn as RequestConnection).requestToken ?? getActiveToken();
   if (!token) {
     throw new Error("Emby 尚未连接，请先在设置中配置服务器与凭证");
   }
@@ -517,6 +574,7 @@ export async function embyRequest<T>(
     token,
     body: opts?.body,
   });
+  assertCurrentConnection(conn);
   if (!res.ok) {
     if (res.status === 401 || res.status === 403) {
       throw new Error(`Emby 认证已失效（HTTP ${res.status}），请在设置中重新验证连接`);
@@ -529,9 +587,9 @@ export async function embyRequest<T>(
 export async function embyPostNoContent(
   conn: ActiveConnection,
   path: string,
-  opts?: { method?: string; query?: Record<string, string | number | boolean | undefined>; body?: unknown },
+  opts?: { method?: string; token?: string; query?: Record<string, string | number | boolean | undefined>; body?: unknown },
 ): Promise<void> {
-  const token = getActiveToken();
+  const token = opts?.token ?? getActiveToken();
   if (!token) return;
   const url = buildApiUrl(conn, path, opts?.query);
   const res = await embyFetchJson<unknown>(url, {
@@ -835,18 +893,51 @@ export function formatEpisodeCode(seasonNum?: number, epNum?: number): string {
 export function embyImageUrl(
   conn: ActiveConnection,
   itemId: string,
-  imageType: "Primary" | "Backdrop" | "Thumb",
+  imageType: "Primary" | "Backdrop" | "Thumb" | "Logo",
   tag?: string,
   maxWidth?: number,
+  imageIndex?: number,
 ): string {
-  const token = getActiveToken();
+  const token = (conn as RequestConnection).requestToken ?? getActiveToken();
   const query: Record<string, string | number | undefined> = {
     quality: 90,
     maxWidth: maxWidth || (imageType === "Primary" ? 600 : 1280),
+    format: imageType === "Logo" ? "png" : undefined,
     tag: tag || undefined,
     api_key: token || undefined,
   };
-  return buildApiUrl(conn, `/Items/${encodeURIComponent(itemId)}/Images/${imageType}`, query);
+  const indexPath = imageType === "Backdrop" && imageIndex !== undefined && Number.isFinite(imageIndex) && imageIndex >= 0
+    ? `/${Math.trunc(imageIndex)}`
+    : "";
+  return buildApiUrl(conn, `/Items/${encodeURIComponent(itemId)}/Images/${imageType}${indexPath}`, query);
+}
+
+// A title logo is source artwork, never a platform badge or a poster fallback.
+export function titleLogoUrl(conn: ActiveConnection, item: EmbyItem): string {
+  const id = (item.Id || "").trim();
+  const tag = (item.ImageTags?.Logo || "").trim();
+  if (id && tag) return embyImageUrl(conn, id, "Logo", tag, 800);
+  const parentId = (item.ParentLogoItemId || "").trim();
+  const parentTag = (item.ParentLogoImageTag || "").trim();
+  return parentId && parentTag ? embyImageUrl(conn, parentId, "Logo", parentTag, 800) : "";
+}
+
+// Background artwork is distinct from a gallery work's content images. Keep
+// source indices: skipping an empty tag must not shift subsequent image URLs.
+export function backdropImages(conn: ActiveConnection, item: EmbyItem): Array<{ url: string }> {
+  let id = (item.Id || "").trim();
+  let tags = Array.isArray(item.BackdropImageTags) ? item.BackdropImageTags : [];
+  if (!id || !tags.some((tag) => typeof tag === "string" && tag.trim())) {
+    id = (item.ParentBackdropItemId || "").trim();
+    tags = Array.isArray(item.ParentBackdropImageTags) ? item.ParentBackdropImageTags : [];
+  }
+  if (!id) return [];
+  const images: Array<{ url: string }> = [];
+  tags.forEach((tag, index) => {
+    const cleanTag = typeof tag === "string" ? tag.trim() : "";
+    if (cleanTag) images.push({ url: embyImageUrl(conn, id, "Backdrop", cleanTag, 1280, index) });
+  });
+  return images;
 }
 
 export function primaryPosterUrl(conn: ActiveConnection, item: EmbyItem): string {
@@ -900,16 +991,22 @@ export function landscapeThumbUrl(conn: ActiveConnection, item: EmbyItem): strin
   return "";
 }
 
-export function cacheItemSummary(item: EmbyItem): void {
+export function cacheItemSummary(item: EmbyItem, conn: ActiveConnection | null = captureConnection()): void {
   if (!item || !item.Id) return;
+  if (!conn) return;
   try {
-    host.cacheSet("item:" + item.Id, JSON.stringify(item));
+    assertCurrentConnection(conn);
+    const key = connectionCacheKey(conn, "item:" + item.Id);
+    const previous = parseJSON<EmbyItem>(host.cacheGet(key));
+    // A lightweight shelf must not erase full item data fetched by Detail.
+    const merged = { ...previous, ...item, ImageTags: { ...previous?.ImageTags, ...item.ImageTags } };
+    host.cacheSet(key, JSON.stringify(merged));
   } catch {
     // ignore cache serialization errors
   }
 }
 
-export function getCachedItemSummary(itemId: string): EmbyItem | null {
-  if (!itemId) return null;
-  return parseJSON<EmbyItem>(host.cacheGet("item:" + itemId));
+export function getCachedItemSummary(itemId: string, conn: ActiveConnection | null = captureConnection()): EmbyItem | null {
+  if (!itemId || !conn) return null;
+  return parseJSON<EmbyItem>(host.cacheGet(connectionCacheKey(conn, "item:" + itemId)));
 }

@@ -549,7 +549,7 @@ func TestEmbyManifestBundleIconAndSeedMarket(t *testing.T) {
 	if err := json.Unmarshal(b.ManifestJSON, &m); err != nil {
 		t.Fatalf("unmarshal emby manifest: %v", err)
 	}
-	if m.ID != "emby" || m.Version != "0.1.7" || m.Name != "MyEmby" || m.Label != "Emby" {
+	if m.ID != "emby" || m.Version != "0.1.14" || m.Name != "MyEmby" || m.Label != "Emby" {
 		t.Fatalf("unexpected emby manifest identity: %+v", m)
 	}
 	if m.Group != GroupVODDrama || m.AccentColor != "#52B54B" {
@@ -1170,16 +1170,19 @@ func TestEmbyEndToEndWorkflow(t *testing.T) {
 	// 9. ReportPlayProgress writeback (start, progress, pause, stop <92%, stop >=92% auto-played)
 	if err := prog.ReportPlayProgress(ctx, PlayProgressEvent{
 		Event: PlayEventStart, EpisodeID: "ep_s1e3", MediaSourceID: "ms_ep3", PlaySessionID: "ps_session_9001", PositionSec: 10, DurationSec: 1440,
+		ConnectionID: stream.ConnectionID,
 	}); err != nil {
 		t.Fatalf("ReportPlayProgress(start): %v", err)
 	}
 	if err := prog.ReportPlayProgress(ctx, PlayProgressEvent{
 		Event: PlayEventPause, EpisodeID: "ep_s1e3", MediaSourceID: "ms_ep3", PlaySessionID: "ps_session_9001", PositionSec: 720.5, DurationSec: 1440, Paused: true,
+		ConnectionID: stream.ConnectionID,
 	}); err != nil {
 		t.Fatalf("ReportPlayProgress(pause): %v", err)
 	}
 	if err := prog.ReportPlayProgress(ctx, PlayProgressEvent{
 		Event: PlayEventStop, EpisodeID: "ep_s1e3", MediaSourceID: "ms_ep3", PlaySessionID: "ps_session_9001", PositionSec: 720, DurationSec: 1440,
+		ConnectionID: stream.ConnectionID,
 	}); err != nil {
 		t.Fatalf("ReportPlayProgress(stop 50%%): %v", err)
 	}
@@ -1191,6 +1194,7 @@ func TestEmbyEndToEndWorkflow(t *testing.T) {
 	}
 	if err := prog.ReportPlayProgress(ctx, PlayProgressEvent{
 		Event: PlayEventStop, EpisodeID: "ep_s1e3", MediaSourceID: "ms_ep3", PlaySessionID: "ps_session_9001", PositionSec: 1380, DurationSec: 1440,
+		ConnectionID: stream.ConnectionID,
 	}); err != nil {
 		t.Fatalf("ReportPlayProgress(stop 95%%): %v", err)
 	}
@@ -1364,7 +1368,7 @@ func TestEmbyCompatClientIsOptIn(t *testing.T) {
 	if got := stream.Headers["X-Emby-Authorization"]; !strings.Contains(got, `Client="Emby for Android"`) {
 		t.Fatalf("playback X-Emby-Authorization = %q, want Emby for Android", got)
 	}
-	progress := PlayProgressEvent{EpisodeID: "mov_dune", Event: "start"}
+	progress := PlayProgressEvent{EpisodeID: "mov_dune", Event: "start", ConnectionID: stream.ConnectionID}
 	if err := inst.(PlayProgressReporter).ReportPlayProgress(ctx, progress); err != nil {
 		t.Fatalf("ReportPlayProgress: %v", err)
 	}
@@ -1650,11 +1654,11 @@ func TestEmbyLineLabels(t *testing.T) {
 	}{
 		{"specs", `{"Id":"a","Name":"漫长的季节.2023.S01E01.第1集","Container":"mkv",` + uhd + `},
 			{"Id":"b","Container":"mkv","Size":33608155136,"MediaStreams":[{"Type":"Video","Codec":"hevc","Width":3840,"Height":2160},{"Type":"Audio","Codec":"pcm_s16le","Channels":2}]}`,
-			[]string{"原片直连 · 4K HDR HEVC · EAC3 5.1 Atmos · 14.3G", "原片直连 · 4K HEVC · PCM 2.0 · 31.3G", "服务器转码 · 1080p", "服务器转码 · 720p"}},
+			[]string{"原片直连 · 4K HDR HEVC · EAC3 5.1 Atmos · 14.3G", "原片直连 · 4K HEVC · PCM 2.0 · 31.3G", "服务器转码 · 1080p", "服务器转码 · 1080p · 4K HEVC · PCM 2.0 · 31.3G", "服务器转码 · 720p", "服务器转码 · 720p · 4K HEVC · PCM 2.0 · 31.3G"}},
 		{"alike", `{"Id":"a","Name":"A",` + fhd + `},{"Id":"b","Name":"B",` + fhd + `}`,
-			[]string{"原片直连 · 1080p H.264 · 片源 1", "原片直连 · 1080p H.264 · 片源 2", "服务器转码 · 1080p", "服务器转码 · 720p"}},
+			[]string{"原片直连 · 1080p H.264 · 片源 1", "原片直连 · 1080p H.264 · 片源 2", "服务器转码 · 1080p", "服务器转码 · 1080p · 1080p H.264 · 片源 2", "服务器转码 · 720p", "服务器转码 · 720p · 1080p H.264 · 片源 2"}},
 		{"nothing known", `{"Id":"a","Name":"长文件名.mkv","Container":"mkv"},{"Id":"b","Name":"另一个长文件名"}`,
-			[]string{"原片直连 · MKV", "原片直连 · 片源 2", "服务器转码 · 1080p", "服务器转码 · 720p"}},
+			[]string{"原片直连 · MKV", "原片直连 · 片源 2", "服务器转码 · 1080p", "服务器转码 · 1080p · 片源 2", "服务器转码 · 720p", "服务器转码 · 720p · 片源 2"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

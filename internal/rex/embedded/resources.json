@@ -1,0 +1,1440 @@
+{
+  "generatedAt": "2026-12-28T21:28:38.565Z",
+  "source": "rex.778477.xyz public module pool (password public, read-only)",
+  "count": 31,
+  "policy": {
+    "mainPath": [
+      "tmdb",
+      "rottentomatoes",
+      "trakt"
+    ],
+    "runtimeShim": "not in main path; long-tail only",
+    "note": "Reuse interface ideas and public endpoints via native adapters; do not execute third-party module JS in the gateway main path."
+  },
+  "providers": [
+    {
+      "id": "tmdb",
+      "name": "TMDB",
+      "kind": "metadata / rating / logo / poster / backdrop / lists",
+      "auth": "Widget.tmdb in Rex; TMDB API Key in gateway",
+      "notes": "title/localized title, original_title, translations, alternative_titles, images.logos, vote_average, overview, release_date, poster_path, backdrop_path",
+      "modules": [
+        "Trakt 追剧日历",
+        "二次元全境聚合",
+        "追剧日历",
+        "玛卡巴卡聚合",
+        "流媒体·独家原创",
+        "平台剧场",
+        "影迷宝藏",
+        "欧美风向标",
+        "全球影视专区",
+        "影视聚合All In One",
+        "全能电影榜",
+        "即将上映与热映榜",
+        "探索发现 | 惊喜推荐",
+        "全球综艺追更热度榜",
+        "全球追剧时刻表",
+        "zyplay",
+        "MkAnime",
+        "影视榜单",
+        "mkgz360_tmdb",
+        "wsyzy_tmdb",
+        "zhenxiang_tmdb"
+      ],
+      "endpoints": [
+        "https://t.me/MakkaPakkaOvO",
+        "https://api.trakt.tv/users/${user}/watched/shows?extended=noseasons&limit=100",
+        "https://image.tmdb.org/t/p/w500${d.poster_path}",
+        "https://api.trakt.tv/users/${user}/favorites/${type}?extended=full&page=${page}&limit=${limit}",
+        "https://api.trakt.tv/users/${user}/${section}/${type}?extended=full&page=${page}&limit=${limit}",
+        "https://image.tmdb.org/t/p/w500${tmdbMatch.poster_path}",
+        "https://image.tmdb.org/t/p/w780${tmdbMatch.backdrop_path}",
+        "https://image.tmdb.org/t/p/w500${item.poster_path}",
+        "https://image.tmdb.org/t/p/w780${item.backdrop_path}",
+        "https://image.tmdb.org/t/p/w500${poster}",
+        "https://image.tmdb.org/t/p/w780${backdrop}",
+        "https://api.bgm.tv/calendar",
+        "https://bgm.tv/${category}/browser?sort=rank&page=${page}",
+        "https://bgm.tv/${category}/browser/airtime/${year}${monthStr}?sort=${sort}&page=${page}",
+        "https://api.bilibili.com/pgc/web/rank/list?day=3&season_type=${sort_by}",
+        "https://www.bilibili.com/",
+        "https://graphql.anilist.co",
+        "https://api.jikan.moe/v4/top/anime",
+        "https://github.com/huangxd-/ForwardWidgets",
+        "https://zjrl-1318856176.cos.accelerate.myqcloud.com",
+        "https://gist.githubusercontent.com/huangxd-/5ae61c105b417218b9e5bad7073d2f36/raw/${typ}_${whichDay}.json",
+        "https://gist.githubusercontent.com/huangxd-/5ae61c105b417218b9e5bad7073d2f36/raw/${sort_by}",
+        "https://www.rottentomatoes.com/browse/movies_in_theaters/sort:popular?minTomato=75",
+        "https://www.rottentomatoes.com/browse/movies_at_home/sort:popular?minTomato=75",
+        "https://www.rottentomatoes.com/browse/movies_at_home/sort:critic_highest?minTomato=90",
+        "https://www.rottentomatoes.com/browse/tv_series_browse/sort:popular?minTomato=75",
+        "https://www.rottentomatoes.com/browse/tv_series_browse/sort:newest?minTomato=75",
+        "https://image.tmdb.org/t/p/w500${match.poster_path}",
+        "https://image.tmdb.org/t/p/w780${match.backdrop_path}",
+        "https://api.trakt.tv/${type}/${list}?limit=15&page=${page}"
+      ]
+    },
+    {
+      "id": "rottentomatoes",
+      "name": "Rotten Tomatoes (HTML)",
+      "kind": "external rating (critics + audience)",
+      "auth": "none (HTML page; browser UA; fragile)",
+      "notes": "slot criticsScore/critics-score and audienceScore/audience-score; browse pages for ranked lists",
+      "modules": [
+        "玛卡巴卡聚合"
+      ],
+      "endpoints": [
+        "https://image.tmdb.org/t/p/w500${poster}",
+        "https://image.tmdb.org/t/p/w780${backdrop}",
+        "https://t.me/MakkaPakkaOvO",
+        "https://image.tmdb.org/t/p/w500${item.poster_path}",
+        "https://image.tmdb.org/t/p/w780${item.backdrop_path}",
+        "https://www.rottentomatoes.com/browse/movies_in_theaters/sort:popular?minTomato=75",
+        "https://www.rottentomatoes.com/browse/movies_at_home/sort:popular?minTomato=75",
+        "https://www.rottentomatoes.com/browse/movies_at_home/sort:critic_highest?minTomato=90",
+        "https://www.rottentomatoes.com/browse/tv_series_browse/sort:popular?minTomato=75",
+        "https://www.rottentomatoes.com/browse/tv_series_browse/sort:newest?minTomato=75",
+        "https://image.tmdb.org/t/p/w500${match.poster_path}",
+        "https://image.tmdb.org/t/p/w780${match.backdrop_path}",
+        "https://api.trakt.tv/${type}/${list}?limit=15&page=${page}",
+        "https://image.tmdb.org/t/p/w500${d.poster_path}",
+        "https://image.tmdb.org/t/p/w780${d.backdrop_path}",
+        "https://image.tmdb.org/t/p/w500${source.poster_path}",
+        "https://image.tmdb.org/t/p/w780${source.backdrop_path}",
+        "https://movie.douban.com/j/search_subjects?type=${type}&tag=${encodeURIComponent(tag",
+        "https://movie.douban.com/explore",
+        "https://flixpatrol.com/top10/${platform}/${region}/",
+        "https://image.tmdb.org/t/p/w500${tmdbMatch.poster_path}",
+        "https://image.tmdb.org/t/p/w780${tmdbMatch.backdrop_path}",
+        "https://api.bgm.tv/calendar",
+        "https://raw.githubusercontent.com/MakkaPakka518/List/refs/heads/main/data/bangumi-hot.json",
+        "https://bgm.tv/${category}/browser/airtime/${year}/${month}?sort=${sort}&page=${page}",
+        "https://api.bilibili.com/pgc/web/rank/list?day=3&season_type=${sort_by}",
+        "https://www.bilibili.com/",
+        "https://graphql.anilist.co",
+        "https://api.jikan.moe/v4/top/anime"
+      ]
+    },
+    {
+      "id": "trakt",
+      "name": "Trakt API v2",
+      "kind": "rating / trending / calendar / history / lists",
+      "auth": "trakt-api-key + trakt-api-version: 2 (public module embeds default client id)",
+      "notes": "movies|shows trending/popular/anticipated, /ratings, /calendars/all/shows, /users/{user}/history",
+      "modules": [
+        "Trakt 追剧日历",
+        "玛卡巴卡聚合",
+        "探索发现 | 惊喜推荐",
+        "全球追剧时刻表"
+      ],
+      "endpoints": [
+        "https://t.me/MakkaPakkaOvO",
+        "https://api.trakt.tv/users/${user}/watched/shows?extended=noseasons&limit=100",
+        "https://image.tmdb.org/t/p/w500${d.poster_path}",
+        "https://api.trakt.tv/users/${user}/favorites/${type}?extended=full&page=${page}&limit=${limit}",
+        "https://api.trakt.tv/users/${user}/${section}/${type}?extended=full&page=${page}&limit=${limit}",
+        "https://image.tmdb.org/t/p/w500${poster}",
+        "https://image.tmdb.org/t/p/w780${backdrop}",
+        "https://image.tmdb.org/t/p/w500${item.poster_path}",
+        "https://image.tmdb.org/t/p/w780${item.backdrop_path}",
+        "https://www.rottentomatoes.com/browse/movies_in_theaters/sort:popular?minTomato=75",
+        "https://www.rottentomatoes.com/browse/movies_at_home/sort:popular?minTomato=75",
+        "https://www.rottentomatoes.com/browse/movies_at_home/sort:critic_highest?minTomato=90",
+        "https://www.rottentomatoes.com/browse/tv_series_browse/sort:popular?minTomato=75",
+        "https://www.rottentomatoes.com/browse/tv_series_browse/sort:newest?minTomato=75",
+        "https://image.tmdb.org/t/p/w500${match.poster_path}",
+        "https://image.tmdb.org/t/p/w780${match.backdrop_path}",
+        "https://api.trakt.tv/${type}/${list}?limit=15&page=${page}",
+        "https://image.tmdb.org/t/p/w780${d.backdrop_path}",
+        "https://image.tmdb.org/t/p/w500${source.poster_path}",
+        "https://image.tmdb.org/t/p/w780${source.backdrop_path}",
+        "https://movie.douban.com/j/search_subjects?type=${type}&tag=${encodeURIComponent(tag",
+        "https://movie.douban.com/explore",
+        "https://flixpatrol.com/top10/${platform}/${region}/",
+        "https://image.tmdb.org/t/p/w500${tmdbMatch.poster_path}",
+        "https://image.tmdb.org/t/p/w780${tmdbMatch.backdrop_path}",
+        "https://api.bgm.tv/calendar",
+        "https://raw.githubusercontent.com/MakkaPakka518/List/refs/heads/main/data/bangumi-hot.json",
+        "https://bgm.tv/${category}/browser/airtime/${year}/${month}?sort=${sort}&page=${page}",
+        "https://api.bilibili.com/pgc/web/rank/list?day=3&season_type=${sort_by}",
+        "https://www.bilibili.com/"
+      ]
+    },
+    {
+      "id": "imdb",
+      "name": "IMDb (HTML charts)",
+      "kind": "ranking pages",
+      "auth": "none (HTML)",
+      "notes": "chart/top, chart/toptv, chart/moviemeter, chart/tvmeter; HTML parsing",
+      "modules": [
+        "影视榜单"
+      ],
+      "endpoints": [
+        "https://widgets-xd.vercel.app",
+        "https://www.douban.com/doubanapp/dispatch?uri=/subject_collection/movie_weekly_best/&dt_dapp=1",
+        "https://www.douban.com/doubanapp/dispatch?uri=/subject_collection/tv_chinese_best_weekly/&dt_dapp=1",
+        "https://www.douban.com/doubanapp/dispatch?uri=/subject_collection/tv_global_best_weekly/&dt_dapp=1",
+        "https://www.douban.com/doubanapp/dispatch?uri=/subject_collection/show_domestic/&dt_dapp=1",
+        "https://www.douban.com/doubanapp/dispatch?uri=/subject_collection/show_foreign/&dt_dapp=1",
+        "https://www.douban.com/doubanapp/dispatch?uri=/subject_collection/movie_showing/&dt_dapp=1",
+        "https://www.douban.com/doubanapp/dispatch?uri=/subject_collection/tv_animation/&dt_dapp=1",
+        "https://www.douban.com/doubanapp/dispatch?uri=/subject_collection/movie_real_time_hotest/&dt_dapp=1",
+        "https://www.douban.com/doubanapp/dispatch?uri=/subject_collection/tv_real_time_hotest/&dt_dapp=1",
+        "https://www.douban.com/doubanapp/dispatch?uri=/subject_collection/subject_real_time_hotest/&dt_dapp=1",
+        "https://m.douban.com/rexxar/api/v2/subject_collection/movie_top250/items",
+        "https://www.imdb.com/chart/top/?ref_=nv_mv_250",
+        "https://www.imdb.com/chart/toptv/?ref_=nv_tvv_250",
+        "https://www.imdb.com/chart/moviemeter/?ref_=nv_mv_mpm",
+        "https://www.imdb.com/chart/tvmeter/?ref_=nv_tvv_mptv",
+        "https://m.douban.com/${cleanUri}",
+        "https://www.douban.com/${cleanUri}",
+        "https://widgets-xd.vercel.app/data/TMDB_Trending.json",
+        "https://image.tmdb.org/t/p/w500",
+        "https://m.douban.com/subject_collection/${listIdMatch[1]}/",
+        "https://m.douban.com/",
+        "https://m.douban.com/rexxar/api/v2/subject_collection/${collectionId}/items?updated_at&items_only=1&for_mobile=1",
+        "https://m.douban.com/subject_collection/${collectionId}/",
+        "https://m.douban.com/rexxar/api/v2/${mediaType}/recommend?refresh=0&start=${start}&count=${limit}&selected_categories=${encodeURIComponent(JSON.stringify(params.selected_categories",
+        "https://m.douban.com/rexxar/api/v2/subject/recent_hot/${mediaType}?start=${start}&count=${limit}&category=${encodeURIComponent(category",
+        "https://movie.douban.com/explore",
+        "https://www.douban.com/doulist/${listId}/?start=${start}&sort=seq&playable=0&sub_type=",
+        "https://m.douban.com/subject_collection/${listId}/",
+        "https://m.douban.com/rexxar/api/v2/subject_collection/${listId}/items?start=${start}&count=${count}&updated_at&items_only=1&type_tag&for_mobile=1"
+      ]
+    },
+    {
+      "id": "douban",
+      "name": "Douban public endpoints",
+      "kind": "list / rating / search",
+      "auth": "public rexxar/explore endpoints; may require headers",
+      "notes": "m.douban.com/rexxar/api/v2/subject_collection/*; movie.douban.com/j/search_subjects",
+      "modules": [
+        "玛卡巴卡聚合",
+        "影视榜单"
+      ],
+      "endpoints": [
+        "https://image.tmdb.org/t/p/w500${poster}",
+        "https://image.tmdb.org/t/p/w780${backdrop}",
+        "https://t.me/MakkaPakkaOvO",
+        "https://image.tmdb.org/t/p/w500${item.poster_path}",
+        "https://image.tmdb.org/t/p/w780${item.backdrop_path}",
+        "https://www.rottentomatoes.com/browse/movies_in_theaters/sort:popular?minTomato=75",
+        "https://www.rottentomatoes.com/browse/movies_at_home/sort:popular?minTomato=75",
+        "https://www.rottentomatoes.com/browse/movies_at_home/sort:critic_highest?minTomato=90",
+        "https://www.rottentomatoes.com/browse/tv_series_browse/sort:popular?minTomato=75",
+        "https://www.rottentomatoes.com/browse/tv_series_browse/sort:newest?minTomato=75",
+        "https://image.tmdb.org/t/p/w500${match.poster_path}",
+        "https://image.tmdb.org/t/p/w780${match.backdrop_path}",
+        "https://api.trakt.tv/${type}/${list}?limit=15&page=${page}",
+        "https://image.tmdb.org/t/p/w500${d.poster_path}",
+        "https://image.tmdb.org/t/p/w780${d.backdrop_path}",
+        "https://image.tmdb.org/t/p/w500${source.poster_path}",
+        "https://image.tmdb.org/t/p/w780${source.backdrop_path}",
+        "https://movie.douban.com/j/search_subjects?type=${type}&tag=${encodeURIComponent(tag",
+        "https://movie.douban.com/explore",
+        "https://flixpatrol.com/top10/${platform}/${region}/",
+        "https://image.tmdb.org/t/p/w500${tmdbMatch.poster_path}",
+        "https://image.tmdb.org/t/p/w780${tmdbMatch.backdrop_path}",
+        "https://api.bgm.tv/calendar",
+        "https://raw.githubusercontent.com/MakkaPakka518/List/refs/heads/main/data/bangumi-hot.json",
+        "https://bgm.tv/${category}/browser/airtime/${year}/${month}?sort=${sort}&page=${page}",
+        "https://api.bilibili.com/pgc/web/rank/list?day=3&season_type=${sort_by}",
+        "https://www.bilibili.com/",
+        "https://graphql.anilist.co",
+        "https://api.jikan.moe/v4/top/anime",
+        "https://widgets-xd.vercel.app"
+      ]
+    },
+    {
+      "id": "jikan",
+      "name": "Jikan (MyAnimeList)",
+      "kind": "anime lists",
+      "auth": "none",
+      "notes": "api.jikan.moe/v4/top/anime, seasons, search",
+      "modules": [
+        "二次元全境聚合",
+        "玛卡巴卡聚合"
+      ],
+      "endpoints": [
+        "https://t.me/MakkaPakkaOvO",
+        "https://image.tmdb.org/t/p/w500${tmdbMatch.poster_path}",
+        "https://image.tmdb.org/t/p/w780${tmdbMatch.backdrop_path}",
+        "https://image.tmdb.org/t/p/w500${item.poster_path}",
+        "https://image.tmdb.org/t/p/w780${item.backdrop_path}",
+        "https://image.tmdb.org/t/p/w500${poster}",
+        "https://image.tmdb.org/t/p/w780${backdrop}",
+        "https://api.bgm.tv/calendar",
+        "https://bgm.tv/${category}/browser?sort=rank&page=${page}",
+        "https://bgm.tv/${category}/browser/airtime/${year}${monthStr}?sort=${sort}&page=${page}",
+        "https://api.bilibili.com/pgc/web/rank/list?day=3&season_type=${sort_by}",
+        "https://www.bilibili.com/",
+        "https://graphql.anilist.co",
+        "https://api.jikan.moe/v4/top/anime",
+        "https://www.rottentomatoes.com/browse/movies_in_theaters/sort:popular?minTomato=75",
+        "https://www.rottentomatoes.com/browse/movies_at_home/sort:popular?minTomato=75",
+        "https://www.rottentomatoes.com/browse/movies_at_home/sort:critic_highest?minTomato=90",
+        "https://www.rottentomatoes.com/browse/tv_series_browse/sort:popular?minTomato=75",
+        "https://www.rottentomatoes.com/browse/tv_series_browse/sort:newest?minTomato=75",
+        "https://image.tmdb.org/t/p/w500${match.poster_path}",
+        "https://image.tmdb.org/t/p/w780${match.backdrop_path}",
+        "https://api.trakt.tv/${type}/${list}?limit=15&page=${page}",
+        "https://image.tmdb.org/t/p/w500${d.poster_path}",
+        "https://image.tmdb.org/t/p/w780${d.backdrop_path}",
+        "https://image.tmdb.org/t/p/w500${source.poster_path}",
+        "https://image.tmdb.org/t/p/w780${source.backdrop_path}",
+        "https://movie.douban.com/j/search_subjects?type=${type}&tag=${encodeURIComponent(tag",
+        "https://movie.douban.com/explore",
+        "https://flixpatrol.com/top10/${platform}/${region}/",
+        "https://raw.githubusercontent.com/MakkaPakka518/List/refs/heads/main/data/bangumi-hot.json"
+      ]
+    },
+    {
+      "id": "anilist",
+      "name": "AniList GraphQL",
+      "kind": "anime lists / search",
+      "auth": "none",
+      "notes": "graphql.anilist.co",
+      "modules": [
+        "二次元全境聚合",
+        "玛卡巴卡聚合"
+      ],
+      "endpoints": [
+        "https://t.me/MakkaPakkaOvO",
+        "https://image.tmdb.org/t/p/w500${tmdbMatch.poster_path}",
+        "https://image.tmdb.org/t/p/w780${tmdbMatch.backdrop_path}",
+        "https://image.tmdb.org/t/p/w500${item.poster_path}",
+        "https://image.tmdb.org/t/p/w780${item.backdrop_path}",
+        "https://image.tmdb.org/t/p/w500${poster}",
+        "https://image.tmdb.org/t/p/w780${backdrop}",
+        "https://api.bgm.tv/calendar",
+        "https://bgm.tv/${category}/browser?sort=rank&page=${page}",
+        "https://bgm.tv/${category}/browser/airtime/${year}${monthStr}?sort=${sort}&page=${page}",
+        "https://api.bilibili.com/pgc/web/rank/list?day=3&season_type=${sort_by}",
+        "https://www.bilibili.com/",
+        "https://graphql.anilist.co",
+        "https://api.jikan.moe/v4/top/anime",
+        "https://www.rottentomatoes.com/browse/movies_in_theaters/sort:popular?minTomato=75",
+        "https://www.rottentomatoes.com/browse/movies_at_home/sort:popular?minTomato=75",
+        "https://www.rottentomatoes.com/browse/movies_at_home/sort:critic_highest?minTomato=90",
+        "https://www.rottentomatoes.com/browse/tv_series_browse/sort:popular?minTomato=75",
+        "https://www.rottentomatoes.com/browse/tv_series_browse/sort:newest?minTomato=75",
+        "https://image.tmdb.org/t/p/w500${match.poster_path}",
+        "https://image.tmdb.org/t/p/w780${match.backdrop_path}",
+        "https://api.trakt.tv/${type}/${list}?limit=15&page=${page}",
+        "https://image.tmdb.org/t/p/w500${d.poster_path}",
+        "https://image.tmdb.org/t/p/w780${d.backdrop_path}",
+        "https://image.tmdb.org/t/p/w500${source.poster_path}",
+        "https://image.tmdb.org/t/p/w780${source.backdrop_path}",
+        "https://movie.douban.com/j/search_subjects?type=${type}&tag=${encodeURIComponent(tag",
+        "https://movie.douban.com/explore",
+        "https://flixpatrol.com/top10/${platform}/${region}/",
+        "https://raw.githubusercontent.com/MakkaPakka518/List/refs/heads/main/data/bangumi-hot.json"
+      ]
+    },
+    {
+      "id": "bangumi",
+      "name": "Bangumi",
+      "kind": "anime calendar / ranking",
+      "auth": "none",
+      "notes": "api.bgm.tv/calendar; bgm.tv browser pages",
+      "modules": [
+        "二次元全境聚合",
+        "玛卡巴卡聚合",
+        "全球追剧时刻表",
+        "影视榜单"
+      ],
+      "endpoints": [
+        "https://t.me/MakkaPakkaOvO",
+        "https://image.tmdb.org/t/p/w500${tmdbMatch.poster_path}",
+        "https://image.tmdb.org/t/p/w780${tmdbMatch.backdrop_path}",
+        "https://image.tmdb.org/t/p/w500${item.poster_path}",
+        "https://image.tmdb.org/t/p/w780${item.backdrop_path}",
+        "https://image.tmdb.org/t/p/w500${poster}",
+        "https://image.tmdb.org/t/p/w780${backdrop}",
+        "https://api.bgm.tv/calendar",
+        "https://bgm.tv/${category}/browser?sort=rank&page=${page}",
+        "https://bgm.tv/${category}/browser/airtime/${year}${monthStr}?sort=${sort}&page=${page}",
+        "https://api.bilibili.com/pgc/web/rank/list?day=3&season_type=${sort_by}",
+        "https://www.bilibili.com/",
+        "https://graphql.anilist.co",
+        "https://api.jikan.moe/v4/top/anime",
+        "https://www.rottentomatoes.com/browse/movies_in_theaters/sort:popular?minTomato=75",
+        "https://www.rottentomatoes.com/browse/movies_at_home/sort:popular?minTomato=75",
+        "https://www.rottentomatoes.com/browse/movies_at_home/sort:critic_highest?minTomato=90",
+        "https://www.rottentomatoes.com/browse/tv_series_browse/sort:popular?minTomato=75",
+        "https://www.rottentomatoes.com/browse/tv_series_browse/sort:newest?minTomato=75",
+        "https://image.tmdb.org/t/p/w500${match.poster_path}",
+        "https://image.tmdb.org/t/p/w780${match.backdrop_path}",
+        "https://api.trakt.tv/${type}/${list}?limit=15&page=${page}",
+        "https://image.tmdb.org/t/p/w500${d.poster_path}",
+        "https://image.tmdb.org/t/p/w780${d.backdrop_path}",
+        "https://image.tmdb.org/t/p/w500${source.poster_path}",
+        "https://image.tmdb.org/t/p/w780${source.backdrop_path}",
+        "https://movie.douban.com/j/search_subjects?type=${type}&tag=${encodeURIComponent(tag",
+        "https://movie.douban.com/explore",
+        "https://flixpatrol.com/top10/${platform}/${region}/",
+        "https://raw.githubusercontent.com/MakkaPakka518/List/refs/heads/main/data/bangumi-hot.json"
+      ]
+    },
+    {
+      "id": "bilibili",
+      "name": "Bilibili",
+      "kind": "anime rank / PGC",
+      "auth": "public endpoints",
+      "notes": "api.bilibili.com/pgc/web/rank/list",
+      "modules": [
+        "二次元全境聚合",
+        "玛卡巴卡聚合",
+        "zhenxiang_tmdb"
+      ],
+      "endpoints": [
+        "https://t.me/MakkaPakkaOvO",
+        "https://image.tmdb.org/t/p/w500${tmdbMatch.poster_path}",
+        "https://image.tmdb.org/t/p/w780${tmdbMatch.backdrop_path}",
+        "https://image.tmdb.org/t/p/w500${item.poster_path}",
+        "https://image.tmdb.org/t/p/w780${item.backdrop_path}",
+        "https://image.tmdb.org/t/p/w500${poster}",
+        "https://image.tmdb.org/t/p/w780${backdrop}",
+        "https://api.bgm.tv/calendar",
+        "https://bgm.tv/${category}/browser?sort=rank&page=${page}",
+        "https://bgm.tv/${category}/browser/airtime/${year}${monthStr}?sort=${sort}&page=${page}",
+        "https://api.bilibili.com/pgc/web/rank/list?day=3&season_type=${sort_by}",
+        "https://www.bilibili.com/",
+        "https://graphql.anilist.co",
+        "https://api.jikan.moe/v4/top/anime",
+        "https://www.rottentomatoes.com/browse/movies_in_theaters/sort:popular?minTomato=75",
+        "https://www.rottentomatoes.com/browse/movies_at_home/sort:popular?minTomato=75",
+        "https://www.rottentomatoes.com/browse/movies_at_home/sort:critic_highest?minTomato=90",
+        "https://www.rottentomatoes.com/browse/tv_series_browse/sort:popular?minTomato=75",
+        "https://www.rottentomatoes.com/browse/tv_series_browse/sort:newest?minTomato=75",
+        "https://image.tmdb.org/t/p/w500${match.poster_path}",
+        "https://image.tmdb.org/t/p/w780${match.backdrop_path}",
+        "https://api.trakt.tv/${type}/${list}?limit=15&page=${page}",
+        "https://image.tmdb.org/t/p/w500${d.poster_path}",
+        "https://image.tmdb.org/t/p/w780${d.backdrop_path}",
+        "https://image.tmdb.org/t/p/w500${source.poster_path}",
+        "https://image.tmdb.org/t/p/w780${source.backdrop_path}",
+        "https://movie.douban.com/j/search_subjects?type=${type}&tag=${encodeURIComponent(tag",
+        "https://movie.douban.com/explore",
+        "https://flixpatrol.com/top10/${platform}/${region}/",
+        "https://raw.githubusercontent.com/MakkaPakka518/List/refs/heads/main/data/bangumi-hot.json"
+      ]
+    },
+    {
+      "id": "mgtv",
+      "name": "MGTV",
+      "kind": "platform list",
+      "auth": "public endpoint",
+      "notes": "pianku.api.mgtv.com/rider/list/pcweb/v3",
+      "modules": [
+        "平台剧场",
+        "芒果TV",
+        "zhenxiang_tmdb"
+      ],
+      "endpoints": [
+        "https://t.me/MakkaPakkaOvO",
+        "https://raw.githubusercontent.com/MakkaPakka518/List/refs/heads/main/data/${filename}",
+        "https://pianku.api.mgtv.com/rider/list/pcweb/v3",
+        "https://www.mgtv.com/lib/",
+        "https://cj.tianwe.cn/api.php/provide/vod/",
+        "https://aibox.eu.org",
+        "https://cj.tianwe.cn/",
+        "https://paulmillr.com"
+      ]
+    },
+    {
+      "id": "danmu",
+      "name": "Danmaku providers",
+      "kind": "danmaku",
+      "auth": "dandanplay public API / configured hosts",
+      "notes": "api.dandanplay.net; not used by M1/M2",
+      "modules": [
+        "弹幕",
+        "极速弹幕",
+        "国内弹幕"
+      ],
+      "endpoints": [
+        "https://t.me/MakkaPakkaOvO",
+        "https://api.dandanplay.net"
+      ]
+    },
+    {
+      "id": "vod",
+      "name": "VOD resource sites",
+      "kind": "video source / search",
+      "auth": "public provide/vod endpoints",
+      "notes": "api.changzhang.tv, api.wsyzy.net, cj.tianwe.cn",
+      "modules": [
+        "zyplay",
+        "wsyzy_tmdb",
+        "zhenxiang_tmdb"
+      ],
+      "endpoints": [
+        "https://t.me/MakkaPakkaOvO",
+        "https://api.changzhang.tv/api.php/provide/vod/",
+        "https://changzhang.tv/",
+        "https://api.wsyzy.net/api.php/provide/vod/",
+        "https://wsyzy.cc/index.php/ajax/suggest",
+        "https://wsyzy.cc/",
+        "https://cj.tianwe.cn/api.php/provide/vod/",
+        "https://aibox.eu.org",
+        "https://cj.tianwe.cn/",
+        "https://paulmillr.com"
+      ]
+    },
+    {
+      "id": "flixpatrol",
+      "name": "FlixPatrol (HTML)",
+      "kind": "platform top10",
+      "auth": "none (HTML scraping)",
+      "notes": "flixpatrol.com/top10/{platform}/{region}/",
+      "modules": [
+        "玛卡巴卡聚合"
+      ],
+      "endpoints": [
+        "https://image.tmdb.org/t/p/w500${poster}",
+        "https://image.tmdb.org/t/p/w780${backdrop}",
+        "https://t.me/MakkaPakkaOvO",
+        "https://image.tmdb.org/t/p/w500${item.poster_path}",
+        "https://image.tmdb.org/t/p/w780${item.backdrop_path}",
+        "https://www.rottentomatoes.com/browse/movies_in_theaters/sort:popular?minTomato=75",
+        "https://www.rottentomatoes.com/browse/movies_at_home/sort:popular?minTomato=75",
+        "https://www.rottentomatoes.com/browse/movies_at_home/sort:critic_highest?minTomato=90",
+        "https://www.rottentomatoes.com/browse/tv_series_browse/sort:popular?minTomato=75",
+        "https://www.rottentomatoes.com/browse/tv_series_browse/sort:newest?minTomato=75",
+        "https://image.tmdb.org/t/p/w500${match.poster_path}",
+        "https://image.tmdb.org/t/p/w780${match.backdrop_path}",
+        "https://api.trakt.tv/${type}/${list}?limit=15&page=${page}",
+        "https://image.tmdb.org/t/p/w500${d.poster_path}",
+        "https://image.tmdb.org/t/p/w780${d.backdrop_path}",
+        "https://image.tmdb.org/t/p/w500${source.poster_path}",
+        "https://image.tmdb.org/t/p/w780${source.backdrop_path}",
+        "https://movie.douban.com/j/search_subjects?type=${type}&tag=${encodeURIComponent(tag",
+        "https://movie.douban.com/explore",
+        "https://flixpatrol.com/top10/${platform}/${region}/",
+        "https://image.tmdb.org/t/p/w500${tmdbMatch.poster_path}",
+        "https://image.tmdb.org/t/p/w780${tmdbMatch.backdrop_path}",
+        "https://api.bgm.tv/calendar",
+        "https://raw.githubusercontent.com/MakkaPakka518/List/refs/heads/main/data/bangumi-hot.json",
+        "https://bgm.tv/${category}/browser/airtime/${year}/${month}?sort=${sort}&page=${page}",
+        "https://api.bilibili.com/pgc/web/rank/list?day=3&season_type=${sort_by}",
+        "https://www.bilibili.com/",
+        "https://graphql.anilist.co",
+        "https://api.jikan.moe/v4/top/anime"
+      ]
+    },
+    {
+      "id": "widgets-xd",
+      "name": "widgets-xd static data",
+      "kind": "JSON list",
+      "auth": "none",
+      "notes": "widgets-xd.vercel.app/data/TMDB_Trending.json",
+      "modules": [
+        "影视榜单"
+      ],
+      "endpoints": [
+        "https://widgets-xd.vercel.app",
+        "https://www.douban.com/doubanapp/dispatch?uri=/subject_collection/movie_weekly_best/&dt_dapp=1",
+        "https://www.douban.com/doubanapp/dispatch?uri=/subject_collection/tv_chinese_best_weekly/&dt_dapp=1",
+        "https://www.douban.com/doubanapp/dispatch?uri=/subject_collection/tv_global_best_weekly/&dt_dapp=1",
+        "https://www.douban.com/doubanapp/dispatch?uri=/subject_collection/show_domestic/&dt_dapp=1",
+        "https://www.douban.com/doubanapp/dispatch?uri=/subject_collection/show_foreign/&dt_dapp=1",
+        "https://www.douban.com/doubanapp/dispatch?uri=/subject_collection/movie_showing/&dt_dapp=1",
+        "https://www.douban.com/doubanapp/dispatch?uri=/subject_collection/tv_animation/&dt_dapp=1",
+        "https://www.douban.com/doubanapp/dispatch?uri=/subject_collection/movie_real_time_hotest/&dt_dapp=1",
+        "https://www.douban.com/doubanapp/dispatch?uri=/subject_collection/tv_real_time_hotest/&dt_dapp=1",
+        "https://www.douban.com/doubanapp/dispatch?uri=/subject_collection/subject_real_time_hotest/&dt_dapp=1",
+        "https://m.douban.com/rexxar/api/v2/subject_collection/movie_top250/items",
+        "https://www.imdb.com/chart/top/?ref_=nv_mv_250",
+        "https://www.imdb.com/chart/toptv/?ref_=nv_tvv_250",
+        "https://www.imdb.com/chart/moviemeter/?ref_=nv_mv_mpm",
+        "https://www.imdb.com/chart/tvmeter/?ref_=nv_tvv_mptv",
+        "https://m.douban.com/${cleanUri}",
+        "https://www.douban.com/${cleanUri}",
+        "https://widgets-xd.vercel.app/data/TMDB_Trending.json",
+        "https://image.tmdb.org/t/p/w500",
+        "https://m.douban.com/subject_collection/${listIdMatch[1]}/",
+        "https://m.douban.com/",
+        "https://m.douban.com/rexxar/api/v2/subject_collection/${collectionId}/items?updated_at&items_only=1&for_mobile=1",
+        "https://m.douban.com/subject_collection/${collectionId}/",
+        "https://m.douban.com/rexxar/api/v2/${mediaType}/recommend?refresh=0&start=${start}&count=${limit}&selected_categories=${encodeURIComponent(JSON.stringify(params.selected_categories",
+        "https://m.douban.com/rexxar/api/v2/subject/recent_hot/${mediaType}?start=${start}&count=${limit}&category=${encodeURIComponent(category",
+        "https://movie.douban.com/explore",
+        "https://www.douban.com/doulist/${listId}/?start=${start}&sort=seq&playable=0&sub_type=",
+        "https://m.douban.com/subject_collection/${listId}/",
+        "https://m.douban.com/rexxar/api/v2/subject_collection/${listId}/items?start=${start}&count=${count}&updated_at&items_only=1&type_tag&for_mobile=1"
+      ]
+    },
+    {
+      "id": "iqiyi",
+      "name": "iQIYI",
+      "kind": "platform page / API references",
+      "auth": "public",
+      "notes": "used by iQIYI platform module",
+      "modules": [
+        "爱奇艺",
+        "zhenxiang_tmdb"
+      ],
+      "endpoints": [
+        "https://t.me/MakkaPakkaOvO",
+        "https://cj.tianwe.cn/api.php/provide/vod/",
+        "https://aibox.eu.org",
+        "https://cj.tianwe.cn/",
+        "https://paulmillr.com"
+      ]
+    },
+    {
+      "id": "tencent-video",
+      "name": "Tencent Video",
+      "kind": "platform page / API references",
+      "auth": "public",
+      "notes": "used by Tencent Video module",
+      "modules": [
+        "腾讯视频",
+        "zhenxiang_tmdb"
+      ],
+      "endpoints": [
+        "https://t.me/MakkaPakkaOvO",
+        "https://cj.tianwe.cn/api.php/provide/vod/",
+        "https://aibox.eu.org",
+        "https://cj.tianwe.cn/",
+        "https://paulmillr.com"
+      ]
+    },
+    {
+      "id": "youku",
+      "name": "Youku",
+      "kind": "platform page / API references",
+      "auth": "public",
+      "notes": "used by Youku module",
+      "modules": [
+        "优酷",
+        "zhenxiang_tmdb"
+      ],
+      "endpoints": [
+        "https://t.me/MakkaPakkaOvO",
+        "https://cj.tianwe.cn/api.php/provide/vod/",
+        "https://aibox.eu.org",
+        "https://cj.tianwe.cn/",
+        "https://paulmillr.com"
+      ]
+    },
+    {
+      "id": "freedramareels",
+      "name": "FreeDramaReels",
+      "kind": "short drama",
+      "auth": "public site",
+      "notes": "used by shortdrama module",
+      "modules": [
+        "shortdrama"
+      ],
+      "endpoints": [
+        "https://t.me/MakkaPakkaOvO",
+        "https://freedramareels.com"
+      ]
+    },
+    {
+      "id": "wmxz",
+      "name": "无名小站",
+      "kind": "video source",
+      "auth": "public site",
+      "notes": "jx.wmxz.online",
+      "modules": [
+        "无名小站"
+      ],
+      "endpoints": [
+        "https://t.me/MakkaPakkaOvO",
+        "https://jx.wmxz.online"
+      ]
+    },
+    {
+      "id": "unclassified",
+      "name": "未分类/混淆模块",
+      "kind": "obfuscated source",
+      "auth": "see module",
+      "notes": "URLs are not readable plaintext in the raw module (e.g. 骨朵热度榜); inspect manually if needed",
+      "modules": [
+        "骨朵热度榜"
+      ],
+      "endpoints": []
+    }
+  ],
+  "modules": [
+    {
+      "index": 1,
+      "id": "7583c0bd-adca-43fd-9bb1-d933286a9f22",
+      "title": "弹幕",
+      "widgetId": "rex.danmu.makka",
+      "version": "1.0.7",
+      "author": "𝙈𝙖𝙠𝙠𝙖𝙋𝙖𝙠𝙠𝙖",
+      "file": "01_rex.danmu.makka.js",
+      "bytes": 685774,
+      "encrypted": false,
+      "providers": [
+        "danmu"
+      ],
+      "endpoints": [
+        "https://t.me/MakkaPakkaOvO",
+        "https://api.dandanplay.net"
+      ],
+      "functions": [
+        "searchDanmu",
+        "getDetailById",
+        "getCommentsById",
+        "getCommentsWithSegmentTime"
+      ]
+    },
+    {
+      "index": 2,
+      "id": "5d7a0675-3522-4730-95ee-397039a7d4eb",
+      "title": "Trakt 追剧日历",
+      "widgetId": "trakt_personal_key",
+      "version": "1.1.9",
+      "author": "𝙈𝙖𝙠𝙠𝙖𝙋𝙖𝙠𝙠𝙖",
+      "file": "02_trakt.js",
+      "bytes": 10459,
+      "encrypted": false,
+      "providers": [
+        "trakt",
+        "tmdb"
+      ],
+      "endpoints": [
+        "https://t.me/MakkaPakkaOvO",
+        "https://api.trakt.tv/users/${user}/watched/shows?extended=noseasons&limit=100",
+        "https://image.tmdb.org/t/p/w500${d.poster_path}",
+        "https://api.trakt.tv/users/${user}/favorites/${type}?extended=full&page=${page}&limit=${limit}",
+        "https://api.trakt.tv/users/${user}/${section}/${type}?extended=full&page=${page}&limit=${limit}"
+      ],
+      "functions": [
+        "loadTraktProfile"
+      ]
+    },
+    {
+      "index": 3,
+      "id": "f186f868-3e95-49af-ae82-49ea32852c1e",
+      "title": "二次元全境聚合",
+      "widgetId": "anime_omni_fix_pro_rex",
+      "version": "2.5.0",
+      "author": "𝙈𝙖𝙠𝙠𝙖𝙋𝙖𝙠𝙠𝙖",
+      "file": "03_anime.js",
+      "bytes": 26303,
+      "encrypted": false,
+      "providers": [
+        "tmdb",
+        "jikan",
+        "anilist",
+        "bangumi",
+        "bilibili"
+      ],
+      "endpoints": [
+        "https://t.me/MakkaPakkaOvO",
+        "https://image.tmdb.org/t/p/w500${tmdbMatch.poster_path}",
+        "https://image.tmdb.org/t/p/w780${tmdbMatch.backdrop_path}",
+        "https://image.tmdb.org/t/p/w500${item.poster_path}",
+        "https://image.tmdb.org/t/p/w780${item.backdrop_path}",
+        "https://image.tmdb.org/t/p/w500${poster}",
+        "https://image.tmdb.org/t/p/w780${backdrop}",
+        "https://api.bgm.tv/calendar",
+        "https://bgm.tv/${category}/browser?sort=rank&page=${page}",
+        "https://bgm.tv/${category}/browser/airtime/${year}${monthStr}?sort=${sort}&page=${page}",
+        "https://api.bilibili.com/pgc/web/rank/list?day=3&season_type=${sort_by}",
+        "https://www.bilibili.com/",
+        "https://graphql.anilist.co",
+        "https://api.jikan.moe/v4/top/anime"
+      ],
+      "functions": [
+        "loadBangumiCalendar",
+        "loadBilibiliRank",
+        "fetchRecentHot",
+        "fetchAirtimeRanking",
+        "fetchDailyCalendarApi",
+        "loadTmdbAnimeRanking",
+        "loadAniListRanking",
+        "loadMalRanking"
+      ]
+    },
+    {
+      "index": 4,
+      "id": "bc93f0e5-61a0-43f7-939e-11e95c35abbe",
+      "title": "追剧日历",
+      "widgetId": "zhuijurili",
+      "version": "",
+      "author": "",
+      "file": "04_zjrllogvar.js",
+      "bytes": 14848,
+      "encrypted": false,
+      "providers": [
+        "tmdb"
+      ],
+      "endpoints": [
+        "https://github.com/huangxd-/ForwardWidgets",
+        "https://zjrl-1318856176.cos.accelerate.myqcloud.com",
+        "https://gist.githubusercontent.com/huangxd-/5ae61c105b417218b9e5bad7073d2f36/raw/${typ}_${whichDay}.json",
+        "https://gist.githubusercontent.com/huangxd-/5ae61c105b417218b9e5bad7073d2f36/raw/${sort_by}"
+      ],
+      "functions": [
+        "loadTmdbItems",
+        "loadWeekTmdbItems"
+      ]
+    },
+    {
+      "index": 5,
+      "id": "06ee943c-b6b4-4e9c-832d-96154e69c959",
+      "title": "玛卡巴卡聚合",
+      "widgetId": "super_ultime_media_hub_makka",
+      "version": "",
+      "author": "",
+      "file": "05_MakkaPakka-ALL.js",
+      "bytes": 74836,
+      "encrypted": false,
+      "providers": [
+        "trakt",
+        "rottentomatoes",
+        "tmdb",
+        "douban",
+        "jikan",
+        "anilist",
+        "bangumi",
+        "bilibili",
+        "flixpatrol"
+      ],
+      "endpoints": [
+        "https://image.tmdb.org/t/p/w500${poster}",
+        "https://image.tmdb.org/t/p/w780${backdrop}",
+        "https://t.me/MakkaPakkaOvO",
+        "https://image.tmdb.org/t/p/w500${item.poster_path}",
+        "https://image.tmdb.org/t/p/w780${item.backdrop_path}",
+        "https://www.rottentomatoes.com/browse/movies_in_theaters/sort:popular?minTomato=75",
+        "https://www.rottentomatoes.com/browse/movies_at_home/sort:popular?minTomato=75",
+        "https://www.rottentomatoes.com/browse/movies_at_home/sort:critic_highest?minTomato=90",
+        "https://www.rottentomatoes.com/browse/tv_series_browse/sort:popular?minTomato=75",
+        "https://www.rottentomatoes.com/browse/tv_series_browse/sort:newest?minTomato=75",
+        "https://image.tmdb.org/t/p/w500${match.poster_path}",
+        "https://image.tmdb.org/t/p/w780${match.backdrop_path}",
+        "https://api.trakt.tv/${type}/${list}?limit=15&page=${page}",
+        "https://image.tmdb.org/t/p/w500${d.poster_path}",
+        "https://image.tmdb.org/t/p/w780${d.backdrop_path}",
+        "https://image.tmdb.org/t/p/w500${source.poster_path}",
+        "https://image.tmdb.org/t/p/w780${source.backdrop_path}",
+        "https://movie.douban.com/j/search_subjects?type=${type}&tag=${encodeURIComponent(tag",
+        "https://movie.douban.com/explore",
+        "https://flixpatrol.com/top10/${platform}/${region}/"
+      ],
+      "functions": [
+        "routeAnimeOmni",
+        "loadGenreRank",
+        "routeMovieOmni",
+        "loadVarietyShows",
+        "routeTrendsHub",
+        "loadPlatformMatrix",
+        "loadOfficialTop10"
+      ]
+    },
+    {
+      "index": 6,
+      "id": "df79bbcd-ffbd-4531-963d-edde811221a0",
+      "title": "流媒体·独家原创",
+      "widgetId": "df79bbcd-ffbd-4531-963d-edde811221a0",
+      "version": "1.0.6",
+      "author": "𝙈𝙖𝙠𝙠𝙖𝙋𝙖𝙠𝙠𝙖",
+      "file": "06_lmtdjycRex.js",
+      "bytes": 11497,
+      "encrypted": false,
+      "providers": [
+        "tmdb"
+      ],
+      "endpoints": [],
+      "functions": []
+    },
+    {
+      "index": 7,
+      "id": "ac19e807-20cd-4479-96f6-cf350004bdba",
+      "title": "平台剧场",
+      "widgetId": "makkapakka_hub_list_2.0",
+      "version": "2.3.10",
+      "author": "𝙈𝙖𝙠𝙠𝙖𝙋𝙖𝙠𝙠𝙖",
+      "file": "07_makkapakka_hub_list_2.0.js",
+      "bytes": 61762,
+      "encrypted": false,
+      "providers": [
+        "tmdb",
+        "mgtv"
+      ],
+      "endpoints": [
+        "https://t.me/MakkaPakkaOvO",
+        "https://raw.githubusercontent.com/MakkaPakka518/List/refs/heads/main/data/${filename}",
+        "https://pianku.api.mgtv.com/rider/list/pcweb/v3",
+        "https://www.mgtv.com/lib/"
+      ],
+      "functions": [
+        "loadDouban",
+        "loadDoubanComments",
+        "loadUpcoming",
+        "loadTheater",
+        "loadKinolightsKrDramas",
+        "loadBangumi",
+        "loadMangoTV",
+        "loadFlixPatrol",
+        "loadFlixPatrolRanked",
+        "loadQqTeaserMerged",
+        "loadGuduo",
+        "loadAniGamer"
+      ]
+    },
+    {
+      "index": 8,
+      "id": "48993bf9-3321-4adf-b63e-40e458d7b8b9",
+      "title": "骨朵热度榜",
+      "widgetId": "48993bf9-3321-4adf-b63e-40e458d7b8b9",
+      "version": "1.0.1",
+      "author": "𝙈𝙖𝙠𝙠𝙖𝙋𝙖𝙠𝙠𝙖",
+      "file": "08_gdrdbRex.js",
+      "bytes": 7985,
+      "encrypted": false,
+      "providers": [
+        "unclassified"
+      ],
+      "endpoints": [],
+      "functions": []
+    },
+    {
+      "index": 9,
+      "id": "244ceaa5-1c2f-4048-b93b-9d802752e0b1",
+      "title": "极速弹幕",
+      "widgetId": "244ceaa5-1c2f-4048-b93b-9d802752e0b1",
+      "version": "1.3.4",
+      "author": "𝙈𝙖𝙠𝙠𝙖𝙋𝙖𝙠𝙠𝙖",
+      "file": "09_jsdmRex.js",
+      "bytes": 50673,
+      "encrypted": false,
+      "providers": [
+        "danmu"
+      ],
+      "endpoints": [],
+      "functions": []
+    },
+    {
+      "index": 10,
+      "id": "5c133580-3860-46b9-945d-225c364e1f51",
+      "title": "影迷宝藏",
+      "widgetId": "5c133580-3860-46b9-945d-225c364e1f51",
+      "version": "1.0.5",
+      "author": "𝙈𝙖𝙠𝙠𝙖𝙋𝙖𝙠𝙠𝙖",
+      "file": "10_ymbzRex.js",
+      "bytes": 22025,
+      "encrypted": false,
+      "providers": [
+        "tmdb"
+      ],
+      "endpoints": [],
+      "functions": []
+    },
+    {
+      "index": 11,
+      "id": "27e4c794-3a83-44fb-9d11-094cab577875",
+      "title": "欧美风向标",
+      "widgetId": "27e4c794-3a83-44fb-9d11-094cab577875",
+      "version": "1.1.5",
+      "author": "𝙈𝙖𝙠𝙠𝙖𝙋𝙖𝙠𝙠𝙖",
+      "file": "11_westRex.js",
+      "bytes": 30069,
+      "encrypted": false,
+      "providers": [
+        "tmdb"
+      ],
+      "endpoints": [],
+      "functions": []
+    },
+    {
+      "index": 12,
+      "id": "7195529c-0297-4e38-82c0-f423e04dd630",
+      "title": "全球影视专区",
+      "widgetId": "global_series_makka_rex",
+      "version": "2.1.1",
+      "author": "𝙈𝙖𝙠𝙠𝙖𝙋𝙖𝙠𝙠𝙖",
+      "file": "12_qqyszq.js",
+      "bytes": 17009,
+      "encrypted": false,
+      "providers": [
+        "tmdb"
+      ],
+      "endpoints": [
+        "https://t.me/MakkaPakkaOvO",
+        "https://image.tmdb.org/t/p/w500${item.poster_path}",
+        "https://image.tmdb.org/t/p/w780${item.backdrop_path}"
+      ],
+      "functions": [
+        "loadGlobalList",
+        "loadGenreRank"
+      ]
+    },
+    {
+      "index": 13,
+      "id": "8cc87cf9-ac5c-4fa7-8102-34f61f6f09bc",
+      "title": "影视聚合All In One",
+      "widgetId": "makka_global_networks",
+      "version": "1.2.5",
+      "author": "𝙈𝙖𝙠𝙠𝙖𝙋𝙖𝙠𝙠𝙖",
+      "file": "13_ALLINONE.js",
+      "bytes": 10803,
+      "encrypted": false,
+      "providers": [
+        "tmdb"
+      ],
+      "endpoints": [
+        "https://t.me/MakkaPakkaOvO",
+        "https://image.tmdb.org/t/p/w500${item.poster_path}",
+        "https://image.tmdb.org/t/p/w780${item.backdrop_path}"
+      ],
+      "functions": [
+        "loadPlatformList"
+      ]
+    },
+    {
+      "index": 14,
+      "id": "f0f32ef7-aefa-48f1-842b-a967e57ca161",
+      "title": "全能电影榜",
+      "widgetId": "movie_ultimate_makka_v2",
+      "version": "1.4.0",
+      "author": "𝙈𝙖𝙠𝙠𝙖𝙋𝙖𝙠𝙠𝙖",
+      "file": "14_全能电影榜.js",
+      "bytes": 8159,
+      "encrypted": false,
+      "providers": [
+        "tmdb"
+      ],
+      "endpoints": [
+        "https://t.me/MakkaPakkaOvO",
+        "https://image.tmdb.org/t/p/w500${item.poster_path}",
+        "https://image.tmdb.org/t/p/w780${item.backdrop_path}"
+      ],
+      "functions": [
+        "loadGeneralMovies",
+        "loadYearlyBestMovies",
+        "loadGenreMovies"
+      ]
+    },
+    {
+      "index": 15,
+      "id": "34c6741f-ee64-4433-8a3e-7c9692d2cc10",
+      "title": "即将上映与热映榜",
+      "widgetId": "tmdb_upcoming_center_makka",
+      "version": "1.0.1",
+      "author": "𝙈𝙖𝙠𝙠𝙖𝙋𝙖𝙠𝙠𝙖",
+      "file": "15_即映_热映.js",
+      "bytes": 6219,
+      "encrypted": false,
+      "providers": [
+        "tmdb"
+      ],
+      "endpoints": [
+        "https://t.me/MakkaPakkaOvO",
+        "https://image.tmdb.org/t/p/w500${item.poster_path}",
+        "https://image.tmdb.org/t/p/w780${item.backdrop_path}"
+      ],
+      "functions": [
+        "loadUpcoming"
+      ]
+    },
+    {
+      "index": 16,
+      "id": "70e280e2-d188-4f98-9d16-650a67899fbb",
+      "title": "探索发现 | 惊喜推荐",
+      "widgetId": "discover_hub_ultimate",
+      "version": "1.0.6",
+      "author": "𝙈𝙖𝙠𝙠𝙖𝙋𝙖𝙠𝙠𝙖",
+      "file": "16_今天看什么.js",
+      "bytes": 17907,
+      "encrypted": false,
+      "providers": [
+        "trakt",
+        "tmdb"
+      ],
+      "endpoints": [
+        "https://t.me/MakkaPakkaOvO",
+        "https://image.tmdb.org/t/p/w500${poster}",
+        "https://image.tmdb.org/t/p/w780${backdrop}",
+        "https://api.trakt.tv/users/${username}/history/${traktType}?limit=1",
+        "https://api.trakt.tv/users/${username}/history/shows?limit=100"
+      ],
+      "functions": [
+        "loadRecommendations",
+        "loadRandomMix",
+        "loadHistoryToday"
+      ]
+    },
+    {
+      "index": 17,
+      "id": "fc9717e5-f30a-4db0-ba89-d6c9f977396e",
+      "title": "全球综艺追更热度榜",
+      "widgetId": "variety_hub_ultimate_v4_fix",
+      "version": "2.0.4",
+      "author": "𝙈𝙖𝙠𝙠𝙖𝙋𝙖𝙠𝙠𝙖",
+      "file": "17_variety_hub_ultimate_v4_fix.js",
+      "bytes": 8133,
+      "encrypted": false,
+      "providers": [
+        "tmdb"
+      ],
+      "endpoints": [
+        "https://t.me/MakkaPakkaOvO",
+        "https://image.tmdb.org/t/p/w500${detail.poster_path}",
+        "https://image.tmdb.org/t/p/w780${detail.backdrop_path}"
+      ],
+      "functions": [
+        "loadVarietyUltimate"
+      ]
+    },
+    {
+      "index": 18,
+      "id": "89c8f1ee-d1ad-45f0-b7c3-0ee4ff9b1b51",
+      "title": "芒果TV",
+      "widgetId": "89c8f1ee-d1ad-45f0-b7c3-0ee4ff9b1b51",
+      "version": "",
+      "author": "𝙈𝙖𝙠𝙠𝙖𝙋𝙖𝙠𝙠𝙖",
+      "file": "18_mgtv.js",
+      "bytes": 46093,
+      "encrypted": false,
+      "providers": [
+        "mgtv"
+      ],
+      "endpoints": [],
+      "functions": []
+    },
+    {
+      "index": 19,
+      "id": "fef8f756-b804-42b4-b118-810f64af79b6",
+      "title": "爱奇艺",
+      "widgetId": "fef8f756-b804-42b4-b118-810f64af79b6",
+      "version": "",
+      "author": "𝙈𝙖𝙠𝙠𝙖𝙋𝙖𝙠𝙠𝙖",
+      "file": "19_爱奇艺",
+      "bytes": 61949,
+      "encrypted": false,
+      "providers": [
+        "iqiyi"
+      ],
+      "endpoints": [],
+      "functions": []
+    },
+    {
+      "index": 20,
+      "id": "1ce5db58-0366-499b-9560-562d9401281f",
+      "title": "腾讯视频",
+      "widgetId": "1ce5db58-0366-499b-9560-562d9401281f",
+      "version": "",
+      "author": "𝙈𝙖𝙠𝙠𝙖𝙋𝙖𝙠𝙠𝙖",
+      "file": "20_腾讯视频",
+      "bytes": 56033,
+      "encrypted": false,
+      "providers": [
+        "tencent-video"
+      ],
+      "endpoints": [],
+      "functions": []
+    },
+    {
+      "index": 21,
+      "id": "dd008d40-0425-4e3d-a461-58c3c3ced9de",
+      "title": "优酷",
+      "widgetId": "dd008d40-0425-4e3d-a461-58c3c3ced9de",
+      "version": "",
+      "author": "𝙈𝙖𝙠𝙠𝙖𝙋𝙖𝙠𝙠𝙖",
+      "file": "21_优酷",
+      "bytes": 39430,
+      "encrypted": false,
+      "providers": [
+        "youku"
+      ],
+      "endpoints": [],
+      "functions": []
+    },
+    {
+      "index": 22,
+      "id": "c113aaf8-3ecc-4be1-8f62-80503fbcc417",
+      "title": "全球追剧时刻表",
+      "widgetId": "global_tv_calendar_ultimate",
+      "version": "2.1.3",
+      "author": "𝙈𝙖𝙠𝙠𝙖𝙋𝙖𝙠𝙠𝙖",
+      "file": "22_drama.js",
+      "bytes": 18062,
+      "encrypted": false,
+      "providers": [
+        "trakt",
+        "tmdb",
+        "bangumi"
+      ],
+      "endpoints": [
+        "https://t.me/MakkaPakkaOvO",
+        "https://image.tmdb.org/t/p/w500${poster}",
+        "https://image.tmdb.org/t/p/w780${backdrop}",
+        "https://api.bgm.tv/calendar",
+        "https://api.trakt.tv/calendars/all/shows/${dateStr}/1?genres=reality,game-show,talk-show${countryParam"
+      ],
+      "functions": [
+        "loadTvCalendar",
+        "loadVarietyCalendar",
+        "loadBangumiCalendar"
+      ]
+    },
+    {
+      "index": 23,
+      "id": "c5791fc3-6e2a-47cf-9ee8-a3edbefe4968",
+      "title": "zyplay",
+      "widgetId": "czzyplay.makka",
+      "version": "",
+      "author": "",
+      "file": "23_zyplay.js",
+      "bytes": 45413,
+      "encrypted": false,
+      "providers": [
+        "tmdb",
+        "vod"
+      ],
+      "endpoints": [
+        "https://t.me/MakkaPakkaOvO",
+        "https://api.changzhang.tv/api.php/provide/vod/",
+        "https://changzhang.tv/"
+      ],
+      "functions": [
+        "loadList",
+        "loadResource",
+        "search"
+      ]
+    },
+    {
+      "index": 24,
+      "id": "bae6c9f3-dea7-4294-832f-4745fde8378c",
+      "title": "MkAnime",
+      "widgetId": "anime.makka01",
+      "version": "",
+      "author": "",
+      "file": "24_MkAnime.js",
+      "bytes": 32723,
+      "encrypted": false,
+      "providers": [
+        "tmdb"
+      ],
+      "endpoints": [
+        "https://t.me/MakkaPakkaOvO",
+        "https://www.7sefun.top",
+        "https://dp.no3acg.com/player/ec.php?code=qw&if=1&from=lmm&url=",
+        "https://paulmillr.com"
+      ],
+      "functions": [
+        "loadList",
+        "loadResource",
+        "search"
+      ]
+    },
+    {
+      "index": 25,
+      "id": "59c4d35e-e341-4001-986d-fabbd1790fb6",
+      "title": "影视榜单",
+      "widgetId": "forward.combined.media.lists",
+      "version": "1.3.6",
+      "author": "阿米诺斯",
+      "file": "25_media_lists.js",
+      "bytes": 225346,
+      "encrypted": false,
+      "providers": [
+        "imdb",
+        "tmdb",
+        "douban",
+        "bangumi",
+        "widgets-xd"
+      ],
+      "endpoints": [
+        "https://widgets-xd.vercel.app",
+        "https://www.douban.com/doubanapp/dispatch?uri=/subject_collection/movie_weekly_best/&dt_dapp=1",
+        "https://www.douban.com/doubanapp/dispatch?uri=/subject_collection/tv_chinese_best_weekly/&dt_dapp=1",
+        "https://www.douban.com/doubanapp/dispatch?uri=/subject_collection/tv_global_best_weekly/&dt_dapp=1",
+        "https://www.douban.com/doubanapp/dispatch?uri=/subject_collection/show_domestic/&dt_dapp=1",
+        "https://www.douban.com/doubanapp/dispatch?uri=/subject_collection/show_foreign/&dt_dapp=1",
+        "https://www.douban.com/doubanapp/dispatch?uri=/subject_collection/movie_showing/&dt_dapp=1",
+        "https://www.douban.com/doubanapp/dispatch?uri=/subject_collection/tv_animation/&dt_dapp=1",
+        "https://www.douban.com/doubanapp/dispatch?uri=/subject_collection/movie_real_time_hotest/&dt_dapp=1",
+        "https://www.douban.com/doubanapp/dispatch?uri=/subject_collection/tv_real_time_hotest/&dt_dapp=1",
+        "https://www.douban.com/doubanapp/dispatch?uri=/subject_collection/subject_real_time_hotest/&dt_dapp=1",
+        "https://m.douban.com/rexxar/api/v2/subject_collection/movie_top250/items",
+        "https://www.imdb.com/chart/top/?ref_=nv_mv_250",
+        "https://www.imdb.com/chart/toptv/?ref_=nv_tvv_250",
+        "https://www.imdb.com/chart/moviemeter/?ref_=nv_mv_mpm",
+        "https://www.imdb.com/chart/tvmeter/?ref_=nv_tvv_mptv",
+        "https://m.douban.com/${cleanUri}",
+        "https://www.douban.com/${cleanUri}",
+        "https://widgets-xd.vercel.app/data/TMDB_Trending.json",
+        "https://image.tmdb.org/t/p/w500"
+      ],
+      "functions": [
+        "loadTodayHotTV",
+        "loadTodayHotMovies",
+        "tmdbTopRated",
+        "tmdbDiscoverByNetwork",
+        "tmdbCompanies",
+        "tmdbUpcomingMovies",
+        "searchAndBlock",
+        "manageBlockedItems",
+        "loadEnhancedDoubanList",
+        "loadDoubanHotListWithTmdb",
+        "loadDoubanItemsFromApi",
+        "loadDoubanRecommendMovies",
+        "loadDoubanRecommendShows",
+        "loadImdbCardItems",
+        "fetchRecentHot_bg",
+        "fetchAirtimeRanking_bg",
+        "fetchDailyCalendarApi_bg",
+        "fetchBangumiTagPage_bg"
+      ]
+    },
+    {
+      "index": 26,
+      "id": "e7ecd9c9-a4d4-4c8c-9827-235246efbb6c",
+      "title": "mkgz360_tmdb",
+      "widgetId": "gz360.makka",
+      "version": "",
+      "author": "",
+      "file": "26_mkgz360_tmdb.js",
+      "bytes": 48779,
+      "encrypted": false,
+      "providers": [
+        "tmdb"
+      ],
+      "endpoints": [
+        "https://t.me/MakkaPakkaOvO",
+        "https://haiwaiapi.1fc8ab0.com/Pc",
+        "https://gz360.tv/",
+        "https://gz360.tv",
+        "https://paulmillr.com"
+      ],
+      "functions": [
+        "loadList",
+        "loadResource",
+        "search"
+      ]
+    },
+    {
+      "index": 27,
+      "id": "524b640a-d446-484e-8e97-28387edad12e",
+      "title": "wsyzy_tmdb",
+      "widgetId": "wsyzy.makka",
+      "version": "",
+      "author": "",
+      "file": "27_wsyzy_tmdb.js",
+      "bytes": 42951,
+      "encrypted": false,
+      "providers": [
+        "tmdb",
+        "vod"
+      ],
+      "endpoints": [
+        "https://t.me/MakkaPakkaOvO",
+        "https://api.wsyzy.net/api.php/provide/vod/",
+        "https://wsyzy.cc/index.php/ajax/suggest",
+        "https://wsyzy.cc/"
+      ],
+      "functions": [
+        "loadList",
+        "loadResource",
+        "search"
+      ]
+    },
+    {
+      "index": 28,
+      "id": "86537ab7-2f5b-41b1-9ed3-3d3f35b1f52c",
+      "title": "zhenxiang_tmdb",
+      "widgetId": "zhenxiang.makka",
+      "version": "",
+      "author": "",
+      "file": "28_zhenxiang_tmdb.js",
+      "bytes": 111617,
+      "encrypted": false,
+      "providers": [
+        "tmdb",
+        "bilibili",
+        "mgtv",
+        "vod",
+        "iqiyi",
+        "tencent-video",
+        "youku"
+      ],
+      "endpoints": [
+        "https://t.me/MakkaPakkaOvO",
+        "https://cj.tianwe.cn/api.php/provide/vod/",
+        "https://aibox.eu.org",
+        "https://cj.tianwe.cn/",
+        "https://paulmillr.com"
+      ],
+      "functions": [
+        "loadList",
+        "loadResource",
+        "search"
+      ]
+    },
+    {
+      "index": 29,
+      "id": "74ac41f8-5280-44a8-a4c3-815cbc5540fe",
+      "title": "shortdrama",
+      "widgetId": "shortdrama.makka",
+      "version": "",
+      "author": "",
+      "file": "29_shortdrama.js",
+      "bytes": 70706,
+      "encrypted": false,
+      "providers": [
+        "freedramareels"
+      ],
+      "endpoints": [
+        "https://t.me/MakkaPakkaOvO",
+        "https://freedramareels.com"
+      ],
+      "functions": [
+        "loadRankings",
+        "loadStudios",
+        "loadGenres",
+        "loadResource",
+        "search"
+      ]
+    },
+    {
+      "index": 30,
+      "id": "7c2b924b-9607-4f84-80df-b0b91043deb8",
+      "title": "国内弹幕",
+      "widgetId": "7c2b924b-9607-4f84-80df-b0b91043deb8",
+      "version": "1.1.3",
+      "author": "𝙈𝙖𝙠𝙠𝙖𝙋𝙖𝙠𝙠𝙖",
+      "file": "30_rex.danmu.makka.direct.js",
+      "bytes": 1438117,
+      "encrypted": false,
+      "providers": [
+        "danmu"
+      ],
+      "endpoints": [],
+      "functions": []
+    },
+    {
+      "index": 31,
+      "id": "f56d09e1-8931-4d60-89ad-05ad237b3c1e",
+      "title": "无名小站",
+      "widgetId": "wmxz.makka",
+      "version": "2.0.4",
+      "author": "𝙈𝙖𝙠𝙠𝙖𝙋𝙖𝙠𝙠𝙖",
+      "file": "31_wmxz.makka.js",
+      "bytes": 10181,
+      "encrypted": false,
+      "providers": [
+        "wmxz"
+      ],
+      "endpoints": [
+        "https://t.me/MakkaPakkaOvO",
+        "https://jx.wmxz.online"
+      ],
+      "functions": [
+        "checkStatus",
+        "loadList",
+        "loadResource",
+        "search"
+      ]
+    }
+  ]
+}

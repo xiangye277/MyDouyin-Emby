@@ -84,7 +84,7 @@ func TestRemoteSkipStateTakeIntroAndCredits(t *testing.T) {
 	var s remoteSkipState
 	s.start("tv|87739|1|1")
 	s.finish("tv|87739|1|1", embySkipMark{
-		HasIntro: true, IntroEnd: 53 * time.Second,
+		HasIntro: true, HasIntroStart: true, IntroStart: 0, IntroEnd: 53 * time.Second,
 		HasCredits: true, CreditsStart: 100 * time.Second,
 	}, nil)
 	if d, ok := s.takeIntro(10 * time.Second); !ok || d != 53*time.Second {
@@ -101,7 +101,7 @@ func TestRemoteSkipStateTakeIntroAndCredits(t *testing.T) {
 	}
 	// A new episode resets introDone.
 	s.start("tv|87739|1|2")
-	s.finish("tv|87739|1|2", embySkipMark{HasIntro: true, IntroEnd: 48 * time.Second}, nil)
+	s.finish("tv|87739|1|2", embySkipMark{HasIntro: true, HasIntroStart: true, IntroEnd: 48 * time.Second}, nil)
 	if d, ok := s.takeIntro(5 * time.Second); !ok || d != 48*time.Second {
 		t.Fatalf("new episode intro = %v/%v, want 48s/true", d, ok)
 	}
@@ -110,7 +110,7 @@ func TestRemoteSkipStateTakeIntroAndCredits(t *testing.T) {
 func TestRemoteSkipStatePastIntroNeverRewinds(t *testing.T) {
 	var s remoteSkipState
 	s.start("movie|157336|0|0")
-	s.finish("movie|157336|0|0", embySkipMark{HasIntro: true, IntroEnd: 53 * time.Second}, nil)
+	s.finish("movie|157336|0|0", embySkipMark{HasIntro: true, HasIntroStart: true, IntroEnd: 53 * time.Second}, nil)
 	if _, ok := s.takeIntro(55 * time.Second); ok {
 		t.Fatal("intro end already passed; must not seek backwards")
 	}

@@ -30,18 +30,18 @@ var reASSOverride = regexp.MustCompile(`\{[^}]*\}`)
 
 func init() {
 	entries := map[string]string{
-		"已保存密钥（留空保持不变）":              "Saved secret (leave empty to keep)",
-		"打开插件设置":                     "Open Plugin Settings",
-		"请先完成插件配置":                   "Plugin setup required",
+		"已保存密钥（留空保持不变）": "Saved secret (leave empty to keep)",
+		"打开插件设置":        "Open Plugin Settings",
+		"请先完成插件配置":      "Plugin setup required",
 		"当前暂无可浏览内容，打开插件设置填写服务器地址或偏好后即可加载。": "Nothing to browse yet. Open Plugin Settings to configure the server or preferences.",
-		"进度同步":                       "Progress sync",
-		"已看":                         "Watched",
-		"标记已看":                       "Mark as watched",
-		"媒体库":                        "Library",
-		"切换音轨":                       "Switch audio track",
-		"正在切换音轨…":                    "Switching audio track…",
-		"切换音轨失败：%s":                  "Failed to switch audio track: %s",
-		"字幕：%s":                      "Subtitles: %s",
+		"进度同步":      "Progress sync",
+		"已看":        "Watched",
+		"标记已看":      "Mark as watched",
+		"媒体库":       "Library",
+		"切换音轨":      "Switch audio track",
+		"正在切换音轨…":   "Switching audio track…",
+		"切换音轨失败：%s": "Failed to switch audio track: %s",
+		"字幕：%s":     "Subtitles: %s",
 	}
 	for zh, en := range entries {
 		if _, exists := enText[zh]; !exists {
@@ -611,7 +611,7 @@ func (a *app) pluginSubtitleOverlay(c *ui.Context, p *pluginApp, pl *pluginPlaye
 	if text == "" {
 		return
 	}
-	ui.Row(c.Key("pl-"+pl.pluginID+"-subtitle-layer")).Absolute().Left(64).Right(64).Bottom(subBottom).
+	ui.Row(c.Key("pl-" + pl.pluginID + "-subtitle-layer")).Absolute().Left(64).Right(64).Bottom(subBottom).
 		Justify(ui.Center).AlignItems(ui.End).PassThrough().ZIndex(6).Children(func() {
 		size := a.subtitleFont(stage.H)
 		ui.Box(c.Key("pl-"+pl.pluginID+"-subtitle-pill")).MaxWidth(size*44).Padding(size*0.38, size*0.85).Radius(10).
@@ -837,7 +837,7 @@ func (a *app) pluginSelectPluginAudioTrack(p *pluginApp, pl *pluginPlayer, tr pl
 				opts := media.StreamOptions{
 					Headers:           headers,
 					Client:            mc,
-					FilterAds:         !isAudioCard,
+					FilterAds:         p.id != "emby" && !isAudioCard,
 					OneReader:         transcoded,
 					ResponseTransform: transform,
 				}
@@ -874,6 +874,14 @@ func (a *app) pluginSelectPluginAudioTrack(p *pluginApp, pl *pluginPlayer, tr pl
 				pl.stream.Headers = headers
 			}
 			if resolvedStream != nil {
+				pl.stream.ConnectionID = resolvedStream.ConnectionID
+				if p.id == "emby" {
+					pl.stream.Headers = resolvedStream.Headers
+					pl.stream.SkipMarkers = resolvedStream.SkipMarkers
+					pl.stream.DurationSec = resolvedStream.DurationSec
+					pl.stream.MediaSourceID, pl.stream.PlaySessionID = resolvedStream.MediaSourceID, resolvedStream.PlaySessionID
+					pl.knownDur = pluginSecDuration(resolvedStream.DurationSec)
+				}
 				if resolvedStream.PlaySessionID != "" {
 					pl.stream.PlaySessionID = resolvedStream.PlaySessionID
 				}
@@ -890,6 +898,7 @@ func (a *app) pluginSelectPluginAudioTrack(p *pluginApp, pl *pluginPlayer, tr pl
 			}
 			pl.activeAudioID = tr.ID
 			a.pluginSyncMKVTracks(p, pl)
+			a.pluginStartRemoteSkipFetch(p, pl)
 			pl.applySpeed(a.rateOf(p.mode()))
 			if swapPos > 0 {
 				pl.seekMedia(swapPos)
@@ -933,6 +942,7 @@ func (a *app) pluginEmitPlayProgress(p *pluginApp, pl *pluginPlayer, event strin
 		Paused:        paused,
 		PlaySessionID: pl.stream.PlaySessionID,
 		MediaSourceID: pl.stream.MediaSourceID,
+		ConnectionID:  pl.stream.ConnectionID,
 	}
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), pluginPlayProgressTimeout)

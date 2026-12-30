@@ -93,7 +93,7 @@ func (pl *pluginPlayer) skipMarks(dur time.Duration) skipMarks {
 
 func (pl *pluginPlayer) skipHint(dur time.Duration) skipHint {
 	m := pl.skipMarks(dur)
-	rm := pl.remoteSkip.get()
+	rm := pl.remoteSkip.get().validatedAt(dur)
 	h := skipHint{introLabel: "使用识别到的片头", intro: m.intro, outro: onOff(m.outro > 0, dur-m.outro, 0)}
 	if rm.HasIntro && rm.IntroEnd > 0 {
 		h.introLabel = "使用在线片头时间点"
@@ -112,18 +112,26 @@ func (a *app) pluginSkipButton(c *ui.Context, p *pluginApp, pl *pluginPlayer, at
 		return
 	}
 	m := pl.skipMarks(dur)
-	rm := pl.remoteSkip.get()
+	rm := pl.remoteSkip.get().validatedAt(dur)
 	var label string
 	var introTarget time.Duration
-	if rm.HasIntro && rm.IntroEnd > 0 {
-		if at < rm.IntroEnd-3*time.Second {
+	if pl.skip.IntroSec > 0 {
+		if target := tvSec(pl.skip.IntroSec); dur > target+time.Second && at < target-3*time.Second {
+			label, introTarget = "跳过片头", target
+		}
+	} else if rm.HasIntro && rm.HasIntroStart && dur > 0 {
+		if at >= rm.IntroStart && at < rm.IntroEnd-3*time.Second {
 			label, introTarget = "跳过片头", rm.IntroEnd
 		}
 	} else if m.intro > 0 && at < m.intro-3*time.Second {
 		label, introTarget = "跳过片头", m.intro
 	}
 	if label == "" {
-		if rm.HasCredits && rm.CreditsStart > 0 {
+		if pl.skip.OutroSec > 0 {
+			if pl.skip.inOutro(at, dur) && pl.canNext() {
+				label = "跳过片尾"
+			}
+		} else if rm.HasCredits && rm.CreditsStart > 0 && dur > 0 {
 			if at >= rm.CreditsStart && pl.canNext() {
 				label = "跳过片尾"
 			}

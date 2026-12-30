@@ -253,7 +253,47 @@ func (a *app) pluginReloadContent(p *pluginApp) {
 	}
 	if p.id == "emby" {
 		// The same item id can belong to a different server after reconnecting.
+		// A content reload discards the old account's navigation as well as its
+		// shelves. Playback/language preferences return Reload:false instead.
 		p.rexAccountGen++
+		if p.rexHomeCancel != nil {
+			p.rexHomeCancel()
+			p.rexHomeCancel = nil
+			p.rexHomeCtx = nil
+		}
+		embyCancelMetadata(p)
+		p.rexEnhance.cancel()
+		p.rexEnhance = nil
+		if p.img != nil {
+			p.img.clear()
+		}
+		a.pluginStopHoverPreview(p)
+		active := p.player
+		a.pluginStopPlayerFor(p)
+		for _, pg := range p.stack {
+			if pg == nil {
+				continue
+			}
+			if pg.search != nil {
+				pg.search.reset()
+			}
+			if pl := pg.player; pl != nil && pl != active {
+				pluginCancelEmbyDetail(pl)
+				pl.releasePlayer()
+				pl.detailGen++
+				pl.dmGen++
+				pl.subGen++
+			}
+			if pg.gallery != nil && pg.gallery.cancel != nil {
+				pg.gallery.cancel()
+			}
+		}
+		p.stack = nil
+		p.cancelSuggest()
+		p.searchQuery, p.sugFor, p.suggests = "", "", nil
+		if p.rexFavorites != nil && p.rexFavorites.search != nil {
+			p.rexFavorites.search.reset()
+		}
 		p.rexHeroCollected, p.rexHeroCollectBusy = nil, nil
 		p.rexFavorites, p.rexCatalogDraft, p.rexCatalogSortOpen = nil, nil, false
 		p.rexHeroIndex = 0
