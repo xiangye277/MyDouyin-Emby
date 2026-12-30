@@ -1,16 +1,16 @@
 # MyEmby 上游自动记录
 
 > 本文件由 `.github/scripts/update_emby_records.mjs` 自动生成，请勿手工编辑；人工整理的说明、完整索引与维护记录见 [EMBY_CHANGELOG.md](EMBY_CHANGELOG.md)。
-> 上游仓库：[margbug01/MyDouyin](https://github.com/margbug01/MyDouyin)；数据基于上游 `main` 提交 [`a5d90345`](https://github.com/margbug01/MyDouyin/commit/a5d903455dc38e27b69a3eed75770f7507faf189)（2026-12-30），插件目录 `internal/plugin/builtin/emby/`。
+> 上游仓库：[margbug01/MyDouyin](https://github.com/margbug01/MyDouyin)；数据基于上游 `main` 提交 [`001911ed`](https://github.com/margbug01/MyDouyin/commit/001911ed927370ac129374e1b06b9593c3bcea91)（2026-12-30），插件目录 `internal/plugin/builtin/emby/`。
 
 ## 当前状态
 
 | 项目 | 值 |
 | --- | --- |
-| 上游 `main` | [`a5d90345`](https://github.com/margbug01/MyDouyin/commit/a5d903455dc38e27b69a3eed75770f7507faf189) |
-| 上游 `main` 提交时间（UTC） | 2026-12-30T04:26:29Z |
-| 上游 `main` 最新提交 | feat(plugin,android): plugin subscriptions in the phone's market, and a home banner for any plugin |
-| 当前插件版本 | `0.1.7` |
+| 上游 `main` | [`001911ed`](https://github.com/margbug01/MyDouyin/commit/001911ed927370ac129374e1b06b9593c3bcea91) |
+| 上游 `main` 提交时间（UTC） | 2026-12-30T16:31:18Z |
+| 上游 `main` 最新提交 | fix(plugin): register CapTranscript in SDK schema, bump radio to 0.1.3, fix kit.v1 version & acfun/xhs TS types |
+| 当前插件版本 | `0.1.8` |
 | 插件目录 | `internal/plugin/builtin/emby/` |
 
 ## 一、插件版本历史（自动）
@@ -25,10 +25,11 @@
 | `0.1.5` | 2026-12-25 | [`b40c6026`](https://github.com/margbug01/MyDouyin/commit/b40c60262ebb13c74ad2ebc416b9589e72c9bc69) | assets(plugin): unify porcelain icons, strip opaque corners, and add icon gates | — |
 | `0.1.6` | 2026-12-28 | [`ddc5a5f3`](https://github.com/margbug01/MyDouyin/commit/ddc5a5f34c5f7f29248028139b6bb62ca22e11e8) | fix(emby): 新增默认关闭的「兼容客户端名」开关 (#1641) | [#1641](https://github.com/margbug01/MyDouyin/issues/1641) |
 | `0.1.7` | 2026-12-29 | [`dda7ca22`](https://github.com/margbug01/MyDouyin/commit/dda7ca22dfccf626fe83e6376310579c6cde853c) | fix(plugin): connect to a media server that omits its intermediate certificate on phones (#1772) | [#1772](https://github.com/margbug01/MyDouyin/issues/1772) |
+| `0.1.8` | 2026-12-30 | [`dcdce444`](https://github.com/margbug01/MyDouyin/commit/dcdce44402022f11150f9700dbd0966a62247e98) | feat(plugin): carry shared script modules as mydouyin:kit/* | — |
 
 ## 二、上游主线提交（修改插件目录，自动）
 
-共 14 个提交。
+共 16 个提交。
 
 | 日期（UTC） | 提交 | 作者 | 提交后版本 | 摘要 | 关联引用 |
 | --- | --- | --- | --- | --- | --- |
@@ -46,6 +47,8 @@
 | 2026-12-25 | [`b40c6026`](https://github.com/margbug01/MyDouyin/commit/b40c60262ebb13c74ad2ebc416b9589e72c9bc69) | marg | `0.1.5` | assets(plugin): unify porcelain icons, strip opaque corners, and add icon gates | — |
 | 2026-12-28 | [`ddc5a5f3`](https://github.com/margbug01/MyDouyin/commit/ddc5a5f34c5f7f29248028139b6bb62ca22e11e8) | marg | `0.1.6` | fix(emby): 新增默认关闭的「兼容客户端名」开关 (#1641) | [#1641](https://github.com/margbug01/MyDouyin/issues/1641) |
 | 2026-12-29 | [`dda7ca22`](https://github.com/margbug01/MyDouyin/commit/dda7ca22dfccf626fe83e6376310579c6cde853c) | marg | `0.1.7` | fix(plugin): connect to a media server that omits its intermediate certificate on phones (#1772) | [#1772](https://github.com/margbug01/MyDouyin/issues/1772) |
+| 2026-12-30 | [`dcdce444`](https://github.com/margbug01/MyDouyin/commit/dcdce44402022f11150f9700dbd0966a62247e98) | marg | `0.1.8` | feat(plugin): carry shared script modules as mydouyin:kit/* | — |
+| 2026-12-30 | [`ff243d83`](https://github.com/margbug01/MyDouyin/commit/ff243d83fc77b30f5715e2a99a734d67f040488f) | marg | `0.1.8` | fix(plugin): deep-clone new Manifest/AuthSpec fields, register kit.v1 feature, and sync SDK/docs | — |
 
 ## 三、插件目录外的 Emby 关键词命中提交（自动）
 
