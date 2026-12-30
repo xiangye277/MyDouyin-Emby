@@ -1632,6 +1632,7 @@
     "doubleTapSeek": false,
     "danmakuBehindHeader": true,
     "autoNextShuffle": true,
+    "douyinPauseAtEnd": true,
     "showAINotice": true,
     "backgroundPlayback": true,
     "incognito": true,

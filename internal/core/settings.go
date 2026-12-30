@@ -148,6 +148,9 @@ type Settings struct {
 	// AutoNextShuffle has AutoNext pick the next Bilibili or YouTube video at
 	// random from the list the last one was opened from, not in order (#1742).
 	AutoNextShuffle bool `json:"autoNextShuffle"`
+	// DouyinPauseAtEnd has a phone stop at the end of each Douyin video,
+	// whatever AutoNext is, rather than loop it or go on (#1820).
+	DouyinPauseAtEnd bool `json:"douyinPauseAtEnd"`
 	// ShowAINotice shows Douyin's notice that AI made a video under its
 	// caption (#1685), off until turned on (#1698).
 	ShowAINotice bool `json:"showAINotice"`

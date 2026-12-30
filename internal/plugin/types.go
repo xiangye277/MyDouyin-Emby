@@ -756,6 +756,15 @@ type EpisodeItem struct {
 	PositionSec     float64 `json:"position_sec,omitempty"`
 	ProgressPercent float64 `json:"progress_percent,omitempty"`
 	Watched         bool    `json:"watched,omitempty"`
+	// Locked marks an episode that is listed and counted but cannot be played,
+	// as one not out yet (#1830); Note may say why.
+	Locked bool   `json:"locked,omitempty"`
+	Note   string `json:"note,omitempty"`
+}
+
+// FirstPlayable is the first of eps not Locked, or 0 for none.
+func FirstPlayable(eps []EpisodeItem) int {
+	return max(0, slices.IndexFunc(eps, func(ep EpisodeItem) bool { return !ep.Locked }))
 }
 
 type EpisodePage struct {
