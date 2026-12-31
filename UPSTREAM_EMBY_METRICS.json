@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "plugin_version": "0.1.8",
-  "upstream_main": "001911ed",
-  "upstream_date": "2026-12-30",
+  "upstream_main": "38654a45",
+  "upstream_date": "2026-12-31",
   "version_releases": 9,
   "plugin_commits": 16,
   "related_commits": 8,

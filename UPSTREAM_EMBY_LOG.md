@@ -1,15 +1,15 @@
 # MyEmby 上游自动记录
 
 > 本文件由 `.github/scripts/update_emby_records.mjs` 自动生成，请勿手工编辑；人工整理的说明、完整索引与维护记录见 [EMBY_CHANGELOG.md](EMBY_CHANGELOG.md)。
-> 上游仓库：[margbug01/MyDouyin](https://github.com/margbug01/MyDouyin)；数据基于上游 `main` 提交 [`001911ed`](https://github.com/margbug01/MyDouyin/commit/001911ed927370ac129374e1b06b9593c3bcea91)（2026-12-30），插件目录 `internal/plugin/builtin/emby/`。
+> 上游仓库：[margbug01/MyDouyin](https://github.com/margbug01/MyDouyin)；数据基于上游 `main` 提交 [`38654a45`](https://github.com/margbug01/MyDouyin/commit/38654a4592446d22a5b82b1e0ca1711813c5e3b1)（2026-12-31），插件目录 `internal/plugin/builtin/emby/`。
 
 ## 当前状态
 
 | 项目 | 值 |
 | --- | --- |
-| 上游 `main` | [`001911ed`](https://github.com/margbug01/MyDouyin/commit/001911ed927370ac129374e1b06b9593c3bcea91) |
-| 上游 `main` 提交时间（UTC） | 2026-12-30T16:31:18Z |
-| 上游 `main` 最新提交 | fix(plugin): register CapTranscript in SDK schema, bump radio to 0.1.3, fix kit.v1 version & acfun/xhs TS types |
+| 上游 `main` | [`38654a45`](https://github.com/margbug01/MyDouyin/commit/38654a4592446d22a5b82b1e0ca1711813c5e3b1) |
+| 上游 `main` 提交时间（UTC） | 2026-12-31T06:35:42Z |
+| 上游 `main` 最新提交 | fix(docs): 官网移除终端一键命令，补充第三方开源免责声明与站长验证标签 |
 | 当前插件版本 | `0.1.8` |
 | 插件目录 | `internal/plugin/builtin/emby/` |
 
