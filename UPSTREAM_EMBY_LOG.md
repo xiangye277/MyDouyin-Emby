@@ -1,15 +1,15 @@
 # MyEmby 上游自动记录
 
 > 本文件由 `.github/scripts/update_emby_records.mjs` 自动生成，请勿手工编辑；人工整理的说明、完整索引与维护记录见 [EMBY_CHANGELOG.md](EMBY_CHANGELOG.md)。
-> 上游仓库：[margbug01/MyDouyin](https://github.com/margbug01/MyDouyin)；数据基于上游 `main` 提交 [`38654a45`](https://github.com/margbug01/MyDouyin/commit/38654a4592446d22a5b82b1e0ca1711813c5e3b1)（2026-12-31），插件目录 `internal/plugin/builtin/emby/`。
+> 上游仓库：[margbug01/MyDouyin](https://github.com/margbug01/MyDouyin)；数据基于上游 `main` 提交 [`224818d0`](https://github.com/margbug01/MyDouyin/commit/224818d0aed82caae73c60c49621fc2c251230bc)（2026-12-31），插件目录 `internal/plugin/builtin/emby/`。
 
 ## 当前状态
 
 | 项目 | 值 |
 | --- | --- |
-| 上游 `main` | [`38654a45`](https://github.com/margbug01/MyDouyin/commit/38654a4592446d22a5b82b1e0ca1711813c5e3b1) |
-| 上游 `main` 提交时间（UTC） | 2026-12-31T06:35:42Z |
-| 上游 `main` 最新提交 | fix(docs): 官网移除终端一键命令，补充第三方开源免责声明与站长验证标签 |
+| 上游 `main` | [`224818d0`](https://github.com/margbug01/MyDouyin/commit/224818d0aed82caae73c60c49621fc2c251230bc) |
+| 上游 `main` 提交时间（UTC） | 2026-12-31T15:29:56Z |
+| 上游 `main` 最新提交 | chore(release): sign the release index for v0.3.47 and mobile-v0.4.26 |
 | 当前插件版本 | `0.1.8` |
 | 插件目录 | `internal/plugin/builtin/emby/` |
 
@@ -71,6 +71,7 @@
 
 | 编号 | 类型 | 状态 | 作者 | 标题 | 最近更新 |
 | --- | --- | --- | --- | --- | --- |
+| [#1889](https://github.com/margbug01/MyDouyin/pull/1889) | PR | open | yinshaoqian | fix(android,plugin): 修复插件在 Cloudflare 验证下的登录与状态保持 | 2026-12-31 |
 | [#1641](https://github.com/margbug01/MyDouyin/pull/1641) | PR | closed | xiangye277 | fix(emby): 兼容 CLIENT_BLOCKED 服务器回退到允许的客户端名 | 2026-12-28 |
 | [#1441](https://github.com/margbug01/MyDouyin/issues/1441) | Issue | open | shineben | [Bug] MyTV/Emby 内置播放器播放 HEVC 10-bit 长视频卡死：本地桥接发出近 1GB Range，续播点停滞 20s 无画面（外部播放器正常） | 2026-12-29 |
 | [#1371](https://github.com/margbug01/MyDouyin/issues/1371) | Issue | closed | mildthirteen-art | [功能建议] 补齐 NAS 伴侣对插件配置（Emby/漫源等）的 WebUI 管理，并支持桌面端向伴侣推送/双向同步 | 2026-12-24 |
