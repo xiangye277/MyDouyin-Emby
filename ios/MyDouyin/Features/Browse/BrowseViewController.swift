@@ -2682,7 +2682,7 @@ final class BrowseViewController: UIViewController, SystemNavigationBarHiding {
     private func presentAddLiveRoom() {
         let alert = UIAlertController(
             title: "添加主播",
-            message: "粘贴虎牙、斗鱼、B 站、抖音、Twitch、Kick、SOOP 的直播间链接、分享口令或房间号（如 hy:660000、kick:xqc、soop:bj_id）",
+            message: "粘贴虎牙、斗鱼、B 站、抖音、Twitch、Kick、SOOP、PandaTV 的直播间链接、分享口令或房间号（如 hy:660000、kick:xqc、soop:bj_id、pandatv:主播ID）",
             preferredStyle: .alert
         )
         alert.addTextField { field in
@@ -4824,7 +4824,7 @@ private final class BrowseStatusView: UIView {
         case .noLiveRooms:
             (spinning, message, actionTitle) = (
                 false,
-                "还没有开播的关注主播\n粘贴虎牙、斗鱼、B 站、抖音、Twitch、Kick、SOOP 的直播间链接或房间号来关注，或到「虎牙热门」「Twitch热门」「Kick热门」「SOOP热门」等频道逛逛",
+                "还没有开播的关注主播\n粘贴虎牙、斗鱼、B 站、抖音、Twitch、Kick、SOOP、PandaTV 的直播间链接或房间号来关注，或到「虎牙热门」「Twitch热门」「Kick热门」「SOOP热门」「PandaTV热门」等频道逛逛",
                 "粘贴链接添加主播"
             )
         case .noComicSources(let text):

@@ -922,6 +922,7 @@ extension MediaCard {
             case "twitch": return "Twitch"
             case "kick": return "Kick"
             case "soop": return "SOOP"
+            case "pandatv": return "PandaTV"
             default: return platform
             }
         }

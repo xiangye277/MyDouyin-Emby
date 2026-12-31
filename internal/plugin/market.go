@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -50,6 +51,11 @@ type MarketItem struct {
 	IconURL       string   `json:"iconUrl,omitempty"`
 	DownloadURL   string   `json:"downloadUrl"`
 	SHA256        string   `json:"sha256,omitempty"`
+	// Requires is the manifest's, so that a host lacking one of them says so
+	// before the download, and MinAppVersion the desktop version with them all.
+	Requires      []string `json:"requires,omitempty"`
+	MinAppVersion string   `json:"minAppVersion,omitempty"`
+
 	Official bool   `json:"official,omitempty"`
 	IconPNG  []byte `json:"-"`
 	// Source is the user's subscription the item came from, "" for the
@@ -57,6 +63,19 @@ type MarketItem struct {
 	// official plugin of the same id.
 	Source           string `json:"-"`
 	ReplacesOfficial bool   `json:"-"`
+}
+
+// HostGap is what this host lacks to run the item's plugin, if anything.
+func (it MarketItem) HostGap() (HostGap, bool) { return hostGap(it.Requires, it.MinAppVersion) }
+
+// CheckHost is Manifest.CheckHost before the download, as far as the index
+// tells: an index without requires leaves it to Install.
+func (it MarketItem) CheckHost() error {
+	gap, lacks := it.HostGap()
+	if !lacks {
+		return nil
+	}
+	return gap.err(cmp.Or(strings.TrimSpace(it.Label), strings.TrimSpace(it.Name), it.ID))
 }
 
 // MarketIndex is the JSON payload served by a Plugin Market subscription URL.
@@ -236,7 +255,8 @@ func SeedMarketItems() []MarketItem {
 			}
 		}
 	}
-	return []MarketItem{
+	kj, _, _ := embeddedSeedPlugin("kanju", "")
+	items := []MarketItem{
 		{
 			ID:            "dongpian",
 			Name:          "MyDongpian",
@@ -254,6 +274,24 @@ func SeedMarketItems() []MarketItem {
 			DownloadURL:   "https://raw.githubusercontent.com/margbug01/mydouyin-plugins/main/dist/dongpian-" + dpVer + ".mdp",
 			Official:      true,
 			IconPNG:       dpPNG,
+		},
+		{
+			ID:            "kanju",
+			Name:          "MyKanju",
+			Label:         "看剧AI",
+			LabelEn:       "Kanju AI",
+			Version:       kj.Version,
+			Author:        "MyDouyin Official",
+			Description:   "看剧AI 的电影、剧集、动漫、综艺与短剧：每周追剧表、片库筛选与搜索、多线路播放、弹幕和链接直开，免登录，入口打不开时自动换线路域名",
+			DescriptionEn: "Movies, series, anime, variety and short dramas from Kanju AI: weekly release schedules, library filters and search, multi-line playback, danmaku and direct links, with no sign-in and automatic fallback to another domain",
+			Group:         GroupVODDrama,
+			AccentColor:   "#D97706",
+			Capabilities:  kj.Capabilities,
+			Tags:          []string{"官方精选", "追剧周表", "影视", "短剧", "多线路", "弹幕"},
+			TagsEn:        []string{"Official", "Schedule", "Movies & TV", "Short Dramas", "Multi-Line", "Danmaku"},
+			DownloadURL:   "https://raw.githubusercontent.com/margbug01/mydouyin-plugins/main/dist/kanju-" + kj.Version + ".mdp",
+			Official:      true,
+			IconPNG:       kj.PNGBytes,
 		},
 		{
 			ID:            "radio",
@@ -490,6 +528,12 @@ func SeedMarketItems() []MarketItem {
 			IconPNG:       acfunPNG,
 		},
 	}
+	for i := range items {
+		if m, _, ok := embeddedSeedPlugin(items[i].ID, ""); ok {
+			items[i].Requires = m.Requires
+		}
+	}
+	return items
 }
 
 // NewMarketHTTPClient builds an HTTP client for market index and bundle pulls,

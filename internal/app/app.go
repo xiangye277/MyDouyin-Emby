@@ -279,7 +279,9 @@ type page struct {
 	restart func() dy.Pager[dy.Video] // a root's list from the top, as refresh takes it; nil goes on with next
 	// loadedAt is when the list's first batch came since it was last
 	// emptied: shown again listStaleAfter later, it loads anew (#1010).
+	// dirty forces a reload on next entry (e.g. after liking or saving).
 	loadedAt time.Time
+	dirty    bool
 
 	// A video played from 引力场 plays over its source's list, which fetches
 	// for both (playFromOrbit); fromGen is the source's gen then: refreshed
@@ -1973,6 +1975,12 @@ func (a *app) sendWrite(s *slot, busy, on *bool, n *int, send func(string, bool)
 		post(func() {
 			*busy = false
 			if err == nil {
+				switch what {
+				case "点赞":
+					a.markMineDirty("喜欢")
+				case "收藏":
+					a.markMineDirty("收藏")
+				}
 				if *on != want { // pressed again meanwhile
 					a.sendWrite(s, busy, on, n, send, what, want)
 				}
@@ -5153,8 +5161,32 @@ func (a *app) refresh(p *page) {
 
 // listStaleAfter is how long a list of covers is kept: shown again later, it
 // loads anew, so that 直播 drops rooms that ended long ago and 精选 and
-// 关注 show what is new (#1010).
-const listStaleAfter = 20 * time.Minute
+// 关注 show what is new (#1010). Personal mine tabs (喜欢/收藏/稍后再看) use a
+// much shorter window so changes made on Douyin Web/phone show up promptly.
+const (
+	listStaleAfter     = 20 * time.Minute
+	mineListStaleAfter = 15 * time.Second
+)
+
+func (a *app) markMineDirty(tab string) {
+	if p := a.mine[tab]; p != nil {
+		p.dirty = true
+	}
+}
+
+func (a *app) isFreshMineTab(p *page) bool {
+	if a.mine == nil || p == nil {
+		return false
+	}
+	return p == a.mine["喜欢"] || p == a.mine["收藏"] || p == a.mine["稍后再看"]
+}
+
+func (a *app) staleLimit(p *page) time.Duration {
+	if a.isFreshMineTab(p) {
+		return mineListStaleAfter
+	}
+	return listStaleAfter
+}
 
 // needsLogin tells whether p's list stopped at Douyin saying the user is not
 // signed in.
@@ -5179,8 +5211,10 @@ func (a *app) resumeSignedOutPages() {
 // and was loaded listStaleAfter ago or more; a page playing a video, as
 // 推荐 always does, is left as it is.
 func (a *app) refreshStale(p *page) {
-	if p == nil || !p.grid || p.playing || p.restart == nil || p.loadedAt.IsZero() ||
-		a.clockNow().Sub(p.loadedAt) < listStaleAfter {
+	if p == nil || !p.grid || p.playing || p.restart == nil {
+		return
+	}
+	if !p.dirty && (p.loadedAt.IsZero() || a.clockNow().Sub(p.loadedAt) < a.staleLimit(p)) {
 		return
 	}
 	a.empty(p)
@@ -5216,6 +5250,7 @@ func (a *app) empty(p *page) {
 	p.emptyBatches = 0
 	p.skipRun = 0
 	p.loadedAt = time.Time{}
+	p.dirty = false
 	for _, s := range p.list {
 		a.release(s)
 	}
@@ -7510,6 +7545,7 @@ func Run() error {
 	a.ttWeb.a = a
 	a.ytWeb.a = a
 	c.SetWeb(&a.web)
+	c.EnableAppCommentFallback()
 	if cliDevDirs, _, derr := extractPluginDevArgs(filterSystemArgs(os.Args[1:])); derr == nil {
 		a.pluginDevDirs = collectPluginDevDirs(cliDevDirs)
 	} else {

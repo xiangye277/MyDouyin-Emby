@@ -243,6 +243,8 @@ var enTextHongguo = map[string]string{
 	"我的追剧":               "My shows",
 	"最近观看":               "Recently watched",
 	"已看完：%d 部，共 %d 集":    "Watched: %d dramas, %d episodes",
+	"今日观看 %s · 累计 %s":     "Today %s · Total %s",
+	"按红果剧集在本机的实际播放时间统计，暂停不计": "Time dramas actually played on this device, pauses left out",
 	"已看完：%d 部，合计：%d 集": "Finished: %d titles, %d episodes",
 	"悬停封面预览": "Preview titles on hover",
 	"悬停封面预览开关": "Toggle poster previews",

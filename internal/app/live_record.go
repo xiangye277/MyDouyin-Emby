@@ -3,6 +3,7 @@ package app
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/binary"
 	"errors"
@@ -113,7 +114,7 @@ func (a *app) liveStartRecording(l *liveApp, cell *liveCell) {
 		}
 		saved := false
 		if err == nil {
-			err = saveLiveStream(ctx, client, liveStreamHeaders(plan), src, dir, name, func() {
+			err = saveLiveStream(ctx, cmp.Or(plan.MediaClient, client), liveStreamHeaders(plan), src, dir, name, func() {
 				saved = true
 				a.post(func() {
 					if cell.recording == rec {

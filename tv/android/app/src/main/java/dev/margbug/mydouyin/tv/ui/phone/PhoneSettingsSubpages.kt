@@ -140,6 +140,7 @@ internal enum class SettingsSubpage(val title: String) {
     GESTURES("四象限自定义手势"),
     LOCKS("平台密码锁"),
     INCOGNITO("按平台设置无痕模式"),
+    SAVE_NAMING("保存文件命名"),
 }
 
 // ------------------------------------------------------------------ option pickers
@@ -199,7 +200,7 @@ internal fun modeTagline(mode: Mode, info: ModeInfo): String = when (mode) {
     Mode.RENREN -> "美剧、韩剧、日剧、电影与动漫"
     Mode.TVBOX -> "订阅源、网盘与 M3U 直播"
     Mode.DONGPIAN -> "插件运行时 · 秒开切线与全量弹幕"
-    Mode.LIVE -> "虎牙、斗鱼、B 站、抖音、Twitch、Kick、SOOP 直播"
+    Mode.LIVE -> "虎牙、斗鱼、B 站、抖音、Twitch、Kick、SOOP、PandaTV 直播"
     Mode.FANQIE -> "免登录直读免费章节与听书"
     Mode.XIMALAYA -> "有声书与播客 · 后台常驻续播"
     else -> info.name
@@ -665,8 +666,8 @@ internal fun SettingsSliderRow(
 
 /** A pushed page's bar: a back button and the centred title. */
 @Composable
-internal fun SettingsSubpageHeader(title: String, onBack: () -> Unit) {
-    Box(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 12.dp)) {
+internal fun SettingsSubpageHeader(title: String, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().height(52.dp).padding(horizontal = 12.dp)) {
         PhoneIconButton(icon = PhoneIcons.ArrowLeft, contentDescription = "返回", onClick = onBack, modifier = Modifier.align(Alignment.CenterStart))
         PhoneText(
             title,

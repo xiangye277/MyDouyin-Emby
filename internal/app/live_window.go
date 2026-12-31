@@ -431,6 +431,8 @@ func (lw *liveWindow) shortcuts(c *ui.Context, root ui.Element) {
 	c.OnShortcut(0, ui.Key5, once(lw.toggleMaximize))
 	c.OnShortcut(0, ui.Key6, once(lw.toggleMaximize)) // PotPlayer's 最大化|还原
 	c.OnShortcut(0, ui.KeyR, once(func() { a.liveReloadForCell(cell) }))
+	c.OnShortcut(liveRotateKey.mods, liveRotateKey.key, once(func() { a.liveRotateCell(cell) }))
+	c.OnShortcut(liveResetRotationKey.mods, liveResetRotationKey.key, once(func() { a.liveResetCellRotation(cell) }))
 	c.OnShortcut(0, ui.KeyB, once(func() { a.liveToggleDanmakuForCell(cell) }))
 	c.OnShortcut(0, ui.KeyD, once(func() { a.liveToggleDelayMenu(cell) }))
 	c.OnShortcut(0, ui.KeyX, once(func() { lw.chatOpen = !lw.chatOpen }))

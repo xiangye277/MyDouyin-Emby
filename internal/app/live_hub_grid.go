@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -1287,7 +1288,7 @@ func (a *app) liveStartStream(cell *liveCell, cands []liveStreamCand) {
 			headers := liveStreamHeaders(plan)
 			opts := media.StreamOptions{
 				Headers:   headers,
-				Client:    hc,
+				Client:    cmp.Or(plan.MediaClient, hc),
 				LiveDelay: liveDelay,
 			}
 			err = fmt.Errorf("当前房间暂无可用直播流")
@@ -1377,6 +1378,9 @@ func (a *app) liveStartStream(cell *liveCell, cands []liveStreamCand) {
 			if err != nil {
 				pl.close()
 				cell.errMsg = err.Error()
+				if req.Platform == livepkg.PlatformPandaTV {
+					cell.errMsg = tl(cell.errMsg)
+				}
 				if req.Platform == livepkg.PlatformYouTube {
 					cell.errMsg = liveYouTubeError(err)
 					if cell.state == livepkg.StateOffline {
@@ -2105,6 +2109,8 @@ func (a *app) liveCellChat(c *ui.Context, l *liveApp, cell *liveCell, closeChat 
 	emptyConnecting := ""
 	if cell.platform == livepkg.PlatformYouTube && (cell.wsStatusTxt == "此直播未开放聊天" || cell.wsStatusTxt == "YouTube 聊天暂不可用") {
 		emptyConnecting = cell.wsStatusTxt
+	} else if cell.platform == livepkg.PlatformPandaTV {
+		emptyConnecting = livePandaTVNoChat
 	}
 	a.liveChatDrawer(c, liveChatDrawerSpec{
 		SubHeader:           tabs,
@@ -2128,6 +2134,8 @@ func (a *app) liveCellChat(c *ui.Context, l *liveApp, cell *liveCell, closeChat 
 	})
 }
 
+const livePandaTVNoChat = "暂不支持 PandaTV 弹幕"
+
 // liveChatReadOnly is what the chat drawer says while a room's chat can't
 // send, and the sign-in it offers for it.
 func (a *app) liveChatReadOnly(l *liveApp, cell *liveCell) (string, func()) {
@@ -2140,6 +2148,8 @@ func (a *app) liveChatReadOnly(l *liveApp, cell *liveCell) (string, func()) {
 		return "Kick 弹幕只能查看，暂不支持发送", nil
 	case cell.platform == livepkg.PlatformSOOP:
 		return "SOOP 弹幕只能查看，暂不支持发送", nil
+	case cell.platform == livepkg.PlatformPandaTV:
+		return livePandaTVNoChat, nil
 	case !a.livePlatformLoggedIn(l, cell.platform):
 		return "登录" + name + "账号后可直接发送弹幕", signIn
 	default: // signed in, without what its chat needs
@@ -2810,6 +2820,15 @@ func (a *app) liveCellBar(c *ui.Context, l *liveApp, cell *liveCell, paneKey str
 					cell.videoFit = onOff(cell.isCover(), "contain", "cover")
 				}
 			}
+			// Narrower, it would push 互动 and 全屏 out of the cell; the
+			// right-click menu and Shift+R turn the picture there.
+			if !inPip && w >= onOff(uiEnglish.Load(), float32(607), 525) {
+				cell.rotation.button(c, rotateBarButton{
+					key:      paneKey + "-rotate",
+					hint:     " · " + liveRotateKey.label(),
+					onChange: func() { l.focusCell(cell) },
+				}, true)
+			}
 			if lw == nil && w >= 260 && iconButton(c.Key(paneKey+"-pip"), iconPip, 15, onOff(inPip, vid.accent, white), onOff(inPip, "关闭小窗", "小窗 (P)")).Clicked() {
 				a.liveTogglePip(slotIdx)
 			}
@@ -2961,13 +2980,44 @@ func (a *app) liveStreamMenu(m *ui.Menu, cell *liveCell) {
 	}
 }
 
+// MyLive uses R to reload a stream, so its rotation keys shift to the
+// Shift layer: Shift+R matches the bar button's one-click 90°, Alt+Shift+R
+// resets, mirroring the main player's R / Shift+R pair.
+var (
+	liveRotateKey        = keyCombo{ui.Shift, ui.KeyR}
+	liveResetRotationKey = keyCombo{ui.Alt | ui.Shift, ui.KeyR}
+)
+
+func (a *app) liveRotateCell(cell *liveCell) {
+	if cell == nil {
+		return
+	}
+	cell.rotation.change(func(o *orientation) { o.turn(1) })
+	a.ml.focusCell(cell)
+}
+
+func (a *app) liveResetCellRotation(cell *liveCell) {
+	if cell == nil {
+		return
+	}
+	cell.rotation.change((*orientation).reset)
+	a.ml.focusCell(cell)
+}
+
 func liveOrientationSubmenu(m *ui.Menu, cell *liveCell) {
 	if cell == nil || !cell.hasRoom() {
 		return
 	}
 	m.Submenu(tl("镜像与旋转"), func(m *ui.Menu) {
 		for _, o := range orientChoices {
-			if m.Item(tl(o.label)).Chosen() {
+			item := m.Item(tl(o.label))
+			switch o.label {
+			case "顺时针旋转 90°":
+				item.Shortcut(liveRotateKey.mods, liveRotateKey.key)
+			case "恢复默认方向":
+				item.Shortcut(liveResetRotationKey.mods, liveResetRotationKey.key)
+			}
+			if item.Chosen() {
 				cell.rotation.show(rotationTarget{item: cell}, cell.pl.vp)
 				o.do(&cell.rotation.orientation)
 			}

@@ -132,6 +132,7 @@ var livePlatforms = []livepkg.Platform{
 	livepkg.PlatformTwitch,
 	livepkg.PlatformKick,
 	livepkg.PlatformSOOP,
+	livepkg.PlatformPandaTV,
 }
 
 var liveAccountPlatforms = append(slices.Clone(livePlatforms[:4]), livepkg.PlatformYouTube, livepkg.PlatformTwitch, livepkg.PlatformSOOP)
@@ -160,6 +161,8 @@ func livePlatformLabel(p livepkg.Platform) string {
 		return "Kick"
 	case livepkg.PlatformSOOP:
 		return "SOOP"
+	case livepkg.PlatformPandaTV:
+		return "PandaTV"
 	default:
 		return "网页"
 	}
@@ -187,6 +190,8 @@ func livePlatformLogo(p livepkg.Platform) *ui.Bitmap {
 		return platKickLogo
 	case livepkg.PlatformSOOP:
 		return platSOOPLogo
+	case livepkg.PlatformPandaTV:
+		return platPandaTVLogo
 	case livepkg.PlatformYouTube:
 		return youtubeLogo
 	default:
@@ -260,6 +265,8 @@ func livePlatformColor(p livepkg.Platform) ui.Color {
 		return ui.Hex("#53FC18")
 	case livepkg.PlatformSOOP:
 		return ui.Hex("#1666FF")
+	case livepkg.PlatformPandaTV:
+		return ui.Hex("#2FBF9B")
 	default:
 		return liveAccent
 	}
@@ -685,6 +692,7 @@ func (a *app) ensureLive() *liveApp {
 	cfg := livehub.Config{
 		HTTPClient:         hc,
 		OverseasHTTPClient: l.overseasClient,
+		PandaTVAutoProxy:   l.overseasProxy.UsesAutoProxy,
 		FollowsPath:        a.liveFollowsPath(),
 		DouyinWSSign: func(ctx context.Context, _, _, stub string) (string, error) {
 			return a.signGuestLiveStub(ctx, stub)
@@ -1025,6 +1033,16 @@ func (a *app) liveKeys(c *ui.Context) {
 	c.OnShortcut(0, ui.KeyR, func() {
 		if !c.ShortcutRepeated() {
 			a.liveReloadCell(l.focusedSlot)
+		}
+	})
+	c.OnShortcut(liveRotateKey.mods, liveRotateKey.key, func() {
+		if !c.ShortcutRepeated() && a.livePlaying() && !a.pipOn {
+			a.liveRotateCell(l.cells[l.focusedPlaySlot()])
+		}
+	})
+	c.OnShortcut(liveResetRotationKey.mods, liveResetRotationKey.key, func() {
+		if !c.ShortcutRepeated() && a.livePlaying() && !a.pipOn {
+			a.liveResetCellRotation(l.cells[l.focusedPlaySlot()])
 		}
 	})
 	c.OnShortcut(0, ui.KeyTab, func() {
