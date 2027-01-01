@@ -1109,7 +1109,7 @@ func (a *app) liveKeys(c *ui.Context) {
 			}
 		})
 	}
-	a.volumeKeys(c, false, func(d float64) { a.liveNudgeCellVolume(l.focusedPlaySlot(), d) })
+	a.volumeKeys(c, !a.arrowsRebound(), func(d float64) { a.liveNudgeCellVolume(l.focusedPlaySlot(), d) })
 }
 
 // leaveDiscover goes from 全网搜索's results back to the subscriptions, the

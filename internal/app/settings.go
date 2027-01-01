@@ -4235,7 +4235,7 @@ func (a *app) settingsKeysBody(s *settingsUI) {
 	s.group("", func() {
 		preset := a.keyPreset()
 		note := map[keyPreset]string{
-			presetMerged: "WASD 与 ↑↓←→ 同为切换视频与快退 / 快进",
+			presetMerged: "WASD 与 ↑↓←→ 同为切换视频与快退 / 快进；长视频和直播里 ↑ / ↓ 调音量",
 			presetSplit:  "W / S 切换视频，A / D 快退 / 快进（按住 D 倍速）；↑ / ↓ 调音量，← / → 调倍速",
 			presetCustom: "已单独修改其中的键；选一个方案可整体重设",
 		}[preset]

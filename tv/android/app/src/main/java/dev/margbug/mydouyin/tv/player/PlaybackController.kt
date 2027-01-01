@@ -371,6 +371,7 @@ class PlaybackController(
 
     /** Stops the current stream at once while the next video or episode is being resolved (#265). */
     fun prepareSwitch(targetCard: MediaCard? = null) {
+        dropParked()
         val keepAudioService = audioServiceRunning && (suspendedInBackground ||
             session?.source == Mode.XIMALAYA && (targetCard == null || targetCard.source == Mode.XIMALAYA))
         if (!switching && !endedFired) reportProgress(flush = true)
@@ -477,6 +478,77 @@ class PlaybackController(
         stopAudioService()
     }
 
+    /** A video left under an author's page, paused with what it had loaded, for [unpark] to play on (#1975). */
+    private class Parked(
+        val player: ExoPlayer,
+        val session: PlaySession,
+        val request: PlayRequest,
+        val origin: MediaCard?,
+        val playing: Boolean,
+        val rendered: Boolean,
+        val aspect: Float?,
+        val speed: Float?,
+    )
+
+    private var parked: Parked? = null
+    private var parkedExpiry: Job? = null
+
+    /** [close] for an on-demand video that [unpark] may be asked for again; false where it cannot be kept and is still open. */
+    fun park(): Boolean {
+        val p = player ?: return false
+        val s = session ?: return false
+        val r = request ?: return false
+        if (!shouldHoldOnSuspend() || endedFired) return false
+        if (boosted) boost(false)
+        reportProgress(flush = true)
+        dropQueued()
+        val left = Parked(p, s, r, origin, p.playWhenReady, renderedFirstFrame, measuredAspect, speedOverride)
+        p.removeListener(listener)
+        p.addListener(releaseWatch)
+        p.playWhenReady = false
+        // The player and the core session go with it; the rest closes as ever.
+        player = null
+        activeCoreSessionId = null
+        close(report = false)
+        parked = left
+        return true
+    }
+
+    /** Plays the video [park] left on where it was; null when it is not [card]'s, or its player broke meanwhile. */
+    fun unpark(card: MediaCard): PlaySession? {
+        val left = parked?.takeIf { it.request.source == card.source && it.request.id == card.id && it.player.playerError == null } ?: return null
+        parked = null
+        parkedExpiry?.cancel()
+        val p = left.player
+        applyOpenedState(left.session, left.request, (p.currentPosition / 1000).toInt(), left.origin)
+        speedOverride = left.speed
+        renderedFirstFrame = left.rendered
+        vodStreamReady = left.rendered
+        measuredAspect = left.aspect
+        firstFrameAnchorMs = p.currentPosition
+        buffering = p.playbackState == Player.STATE_BUFFERING
+        embeddedAudioTracks = extractEmbeddedAudioTracks(p.currentTracks)
+        embeddedSubtitles = extractEmbeddedSubtitles(p.currentTracks)
+        p.removeListener(releaseWatch)
+        p.addListener(listener)
+        player = p
+        p.playWhenReady = left.playing
+        loadOverlays(left.session)
+        startProgressLoop()
+        if (!renderedFirstFrame) startFirstFrameFallback(left.session.sessionId)
+        syncAudioService()
+        return left.session
+    }
+
+    /** Gives back what [park] kept. */
+    fun dropParked() {
+        val left = parked ?: return
+        parked = null
+        parkedExpiry?.cancel()
+        releasePlayer(left.player)
+        closeCoreSession(left.session.sessionId)
+    }
+
     /** Starts [session]. [startAtSec] overrides the session's resume point (handoff, route/quality switch). */
     fun open(
         session: PlaySession,
@@ -485,6 +557,7 @@ class PlaybackController(
         origin: MediaCard? = null,
         seekFromEndMs: Long? = null,
     ) {
+        dropParked()
         if (!switching && !endedFired) reportProgress(flush = true)
         // Media3 fixes the codec selector when the player is built.
         if (this.session.needsLegacyHevcWorkaround != session.needsLegacyHevcWorkaround ||
@@ -587,6 +660,7 @@ class PlaybackController(
     }
 
     fun close(report: Boolean = true) {
+        dropParked()
         if (report && !switching && !endedFired) reportProgress(flush = true)
         backgroundHold?.cancel()
         backgroundHold = null
@@ -1001,6 +1075,11 @@ class PlaybackController(
      * hold an on-demand video paused for [backgroundHoldMs] when the caller allows it (#1067).
      */
     fun suspend(backgroundHoldMs: Long = 0L) {
+        if (backgroundHoldMs <= 0) dropParked()
+        else if (parked != null) parkedExpiry = scope.launch(Dispatchers.Main) {
+            delay(backgroundHoldMs)
+            dropParked()
+        }
         if (boosted) boost(false)
         val p = player
         if (shouldKeepAliveOnSuspend()) {
@@ -1074,6 +1153,7 @@ class PlaybackController(
 
     /** Ends the hold now, as the system runs short of memory: the title opens again on [resume]. */
     fun releaseBackgroundHold() {
+        dropParked()
         val hold = backgroundHold ?: return
         hold.cancel()
         backgroundHold = null
@@ -1095,6 +1175,7 @@ class PlaybackController(
 
     /** Activity onStart: rebuild the player if a session was torn down, or keep background audio running. */
     fun resume() {
+        parkedExpiry?.cancel()
         suspendedInBackground = false
         val s = session ?: return
         val held = backgroundHold?.also { it.cancel() } != null

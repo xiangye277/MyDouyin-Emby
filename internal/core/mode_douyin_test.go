@@ -1438,13 +1438,17 @@ func TestDouyinQRFallsBackToWebAndBoundsTimeout(t *testing.T) {
 		t.Fatalf("web fallback poll = %+v, %v; stages=%v", p, err, stages)
 	}
 
-	// Case 2: all stages yield empty QR past 20s -> returns QRFailed with actionable guidance.
+	// Case 2: no stage has a code, the last one past its time -> returns QRFailed with actionable guidance.
 	webReturnQR = false
 	start2, err := m.QRStart(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	now = now.Add(dyQREmptyTimeout + time.Second)
+	for range 2 { // creator -> SSO -> web
+		now = now.Add(dyQRSSOFallbackWait)
+		_, _ = m.QRPoll(t.Context(), start2.SessionID)
+	}
+	now = now.Add(dyQRWebTimeout)
 	failed, err := m.QRPoll(t.Context(), start2.SessionID)
 	if err != nil || failed.Status != QRFailed || !strings.Contains(failed.Message, "手机遥控") {
 		t.Fatalf("timeout poll = %+v, %v; want actionable QRFailed", failed, err)

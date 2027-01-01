@@ -607,8 +607,10 @@ func (a *app) view(c *ui.Context) {
 			a.hgPickerKeys(c) // before ↑/↓, the seek keys and Escape, which it takes while 选集 picks
 		}
 	}
-	if step := a.playerStep(); step != nil && !modalOpen && !textFocused {
-		a.stepKeys(c, step)
+	if !modalOpen && !textFocused {
+		if step, upDown := a.playerStep(), a.upDownMode(); step != nil || upDown == pluginInputVolume {
+			a.stepKeys(c, upDown, step)
+		}
 	}
 	if a.isShortVideo() && !modalOpen && !textFocused {
 		if s := a.shownVideo(); s != nil && s.v.Live == nil && !s.v.IsAlbum() && len(s.v.Chapters) > 0 {
@@ -3830,7 +3832,7 @@ func (a *app) pipView(c *ui.Context) {
 		for _, k := range a.bound(actPlayPause).combos {
 			c.OnShortcut(k.mods, k.key, func() { toggle(); a.redraw() })
 		}
-		a.stepKeys(c, func(d int) {
+		a.stepKeys(c, a.pluginUpDown(), func(d int) {
 			if nav != nil {
 				a.pipStep(nav, d)
 			}

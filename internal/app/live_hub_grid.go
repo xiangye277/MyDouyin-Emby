@@ -1081,6 +1081,9 @@ func (a *app) liveOpenBroadcastForCell(cell *liveCell, room liveChanDrag) {
 		Live:      true,
 		WatchedAt: a.clockNow(),
 	})
+	if !sameRoom {
+		l.historyList.ScrollTo(0, ui.Start) // 历史记录 shows it, scrolled down or not (#1952)
+	}
 
 	a.liveLoadStreamForCell(cell, false)
 	a.liveConnectDanmakuForCell(cell)

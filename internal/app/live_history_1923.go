@@ -99,6 +99,7 @@ func (a *app) liveHistoryShelf(c *ui.Context, l *liveApp) {
 		return
 	}
 	l.historyList.Key = func(row int) any { return rooms[row].ids[0] }
+	l.historyList.KeepOffset = true // a room watched again goes above, in view at the top
 	ui.List(c.Key("live-history-list"), &l.historyList, len(rooms), func(row int) {
 		a.liveHistoryRow(c, l, rooms[row])
 	}).Grow(1).Padding(6, 8)

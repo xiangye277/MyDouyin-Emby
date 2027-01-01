@@ -2148,7 +2148,10 @@ class AppViewModel internal constructor(
                 val closing = playback.session
                 closing?.let(::syncDetailWatched)
                 closing?.let(::syncFeedEpisode)
-                playback.close()
+                // An author's page opened from the swipe player covers it, and back plays it on (#1975).
+                val covered = (phoneNav.below as? PhoneRoute.ShortFeed)?.request
+                val parks = remote == RemoteState.CreatorSheet && covered != null && covered == playback.request
+                if (!(parks && holdsVideoInBackground && playback.park())) playback.close()
                 forceHongguoAutoplay = false
                 hongguoUpdatePlayJob?.cancel()
                 // 继续观看 shows what was just watched once its last report has landed (#979).
@@ -2288,6 +2291,7 @@ class AppViewModel internal constructor(
 
     private fun leaveOverlays() {
         sleepTimer.dismissExpired()
+        playback.dropParked()
         if (comicReader != null) closeComicReader()
         if (comicSources.open) closeComicSources()
         if (pluginSettings.open) closePluginSettings()
@@ -2635,6 +2639,7 @@ class AppViewModel internal constructor(
                 old.filterKeys { (it.removePrefix("area").toIntOrNull() ?: -1) < depth } + (key to value)
             }
             isComicMode(mode) -> nextComicFilter(old, key, value)
+            mode == Mode.TVBOX && key == "site" -> mapOf(key to value) // another site has its own categories (#1988)
             mode == Mode.BILI && ch == "pgc" && key == "type" && value != (old[key] ?: "1") -> {
                 // Each category advertises different years, regions, styles and sort IDs.
                 mapOf(key to value)
@@ -3552,7 +3557,7 @@ class AppViewModel internal constructor(
                 if (phoneNav.top == null) remote = RemoteState.BrowseContent else showPhoneRoute()
                 playbackQueue = top.queue
                 intent(UiIntent.PlayShort)
-                playQueuedCard(top.positionSec.takeIf { top.request != null }, top.request)
+                if (!playParked()) playQueuedCard(top.positionSec.takeIf { top.request != null }, top.request)
             }
             null -> Unit
         }
@@ -4149,11 +4154,13 @@ class AppViewModel internal constructor(
     }
 
     /**
-     * Plays [request], an episode of [card] named by a detail page or a handoff. A touch short drama plays in
-     * the vertical player it opens in from the tabs, its episodes a swipe apart (#1009); anything else in the long player.
+     * Plays [request], an episode of [card] named by a detail page or a handoff. A short drama plays in the vertical
+     * player it opens in from the tabs (#1009), which has its next episode loaded and keeps the controls away as it
+     * goes on (#1989); anything else in the long player.
      */
     internal fun playCardEpisode(card: MediaCard, request: PlayRequest, startAtSec: Int?) {
-        if (touchRouting && card.isShortDrama) {
+        if (unlockFirst(card.source) { playCardEpisode(card, request, startAtSec) }) return
+        if (card.isShortDrama) {
             parkBackgroundAudio(card.source)
             playbackQueue = PlaybackQueue(listOf(card), 0, null)
             intent(UiIntent.PlayShort)
@@ -4434,23 +4441,26 @@ class AppViewModel internal constructor(
             // A 图文 post's music goes on under its pictures, which end the post (#1388).
             playback.player?.repeatMode = if (s.photos.isEmpty()) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE
             if (s.source == Mode.XIMALAYA) audioOrigin = playOrigin
-            resetComments()
-            if (inShortFeed) {
-                if (relatedWorksForId != s.id) {
-                    relatedWorksJob?.cancel()
-                    relatedWorks = null
-                    relatedWorksForId = null
-                    shortDrawerTab = if (s.episodes.size > 1) ShortDrawerTab.EPISODES else ShortDrawerTab.COMMENTS
-                }
-                if (s.source == Mode.HONGGUO && relatedWorksForId != s.id) {
-                    loadRelatedWorks()
-                }
-                prefetchNext()
-                queueAutoplayEpisode()
-            }
+            if (inShortFeed) onShortOpened(s) else resetComments()
         } else {
             closeCorePlayAsync(s.sessionId)
         }
+    }
+
+    /** What the swipe feed shows around [s], now playing in it. */
+    private fun onShortOpened(s: PlaySession) {
+        resetComments()
+        if (relatedWorksForId != s.id) {
+            relatedWorksJob?.cancel()
+            relatedWorks = null
+            relatedWorksForId = null
+            shortDrawerTab = if (s.episodes.size > 1) ShortDrawerTab.EPISODES else ShortDrawerTab.COMMENTS
+        }
+        if (s.source == Mode.HONGGUO && relatedWorksForId != s.id) {
+            loadRelatedWorks()
+        }
+        prefetchNext()
+        queueAutoplayEpisode()
     }
 
     fun switchQuality(id: String) {
@@ -4843,6 +4853,16 @@ class AppViewModel internal constructor(
         loadMoreNearEnd(q)
     }
 
+    /** Plays the queue's card on where an author's page covered it; false where it has to be opened again. */
+    private fun playParked(): Boolean {
+        val q = playbackQueue ?: return false
+        val s = playback.unpark(q.current) ?: return false
+        playOrigin = q.current
+        onShortOpened(s)
+        loadMoreNearEnd(q)
+        return true
+    }
+
     /** A swipe on the phone feed, modal or embedded: the embedded feed steps cards, a drama opened alone its episodes. */
     internal fun stepShortFeed(delta: Int) = shortStep(delta)
 
@@ -4918,7 +4938,7 @@ class AppViewModel internal constructor(
         embeddedFeedKey = feedKey
         embeddedOwner = owner
         playbackQueue = PlaybackQueue(list, at, feedKey)
-        playQueuedCard()
+        if (!playParked()) playQueuedCard()
     }
 
     /** The video [feedKey]'s embedded feed goes on from. */
@@ -4936,7 +4956,7 @@ class AppViewModel internal constructor(
         if (audio.queue?.kind == AudioLaneKind.FEED) audio.stop()
         resolveJob?.cancel()
         clearPrefetched()
-        playback.close()
+        if (!(remote == RemoteState.CreatorSheet && holdsVideoInBackground && playback.park())) playback.close()
         playbackQueue = null
         playOrigin = null
         resetComments()
@@ -7525,6 +7545,7 @@ class AppViewModel internal constructor(
                 activeMode = mode,
                 activeFeedKey = activeKey,
                 playingFeedKey = playbackQueue?.feedKey,
+                creatorFeedKey = creator?.let { feedKey(it.source, it.channel) },
                 evictInactiveChannels = plan.evictInactiveChannels,
             )
             evict.forEach(feeds::remove)
@@ -7652,11 +7673,13 @@ internal fun feedKeysToEvict(
     activeMode: Mode,
     activeFeedKey: String?,
     playingFeedKey: String?,
+    /** The author's page on screen, or under a player: nothing reads its works again, and it said 加载中 for good (#1976). */
+    creatorFeedKey: String?,
     evictInactiveChannels: Boolean,
 ): List<String> {
     val activePrefix = "${activeMode.id}/"
     return keys.filter { key ->
-        if (key == activeFeedKey || key == playingFeedKey) {
+        if (key == activeFeedKey || key == playingFeedKey || key == creatorFeedKey) {
             false
         } else if (evictInactiveChannels) {
             true

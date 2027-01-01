@@ -1800,6 +1800,8 @@ data class ErrorDetail(
     val action: ErrorAction = ErrorAction.NONE,
     /** With code `need_verify`: a verification this device can show itself (#761). */
     val verify: VerifyChallenge? = null,
+    /** What to pick instead: MyTV's 片库 lists its sites when the one asked for is dead (#1988). */
+    val filters: List<FilterGroup> = emptyList(),
 )
 
 /**
