@@ -1,15 +1,15 @@
 # MyEmby 上游自动记录
 
 > 本文件由 `.github/scripts/update_emby_records.mjs` 自动生成，请勿手工编辑；人工整理的说明、完整索引与维护记录见 [EMBY_CHANGELOG.md](EMBY_CHANGELOG.md)。
-> 上游仓库：[margbug01/MyDouyin](https://github.com/margbug01/MyDouyin)；数据基于上游 `main` 提交 [`b832a7eb`](https://github.com/margbug01/MyDouyin/commit/b832a7eb341ea78349554718939c9b47221ecdcb)（2027-01-01），插件目录 `internal/plugin/builtin/emby/`。
+> 上游仓库：[margbug01/MyDouyin](https://github.com/margbug01/MyDouyin)；数据基于上游 `main` 提交 [`2c6502c4`](https://github.com/margbug01/MyDouyin/commit/2c6502c4816385627a19e0f2b6601c52f34377b3)（2027-01-01），插件目录 `internal/plugin/builtin/emby/`。
 
 ## 当前状态
 
 | 项目 | 值 |
 | --- | --- |
-| 上游 `main` | [`b832a7eb`](https://github.com/margbug01/MyDouyin/commit/b832a7eb341ea78349554718939c9b47221ecdcb) |
-| 上游 `main` 提交时间（UTC） | 2027-01-01T06:15:08Z |
-| 上游 `main` 最新提交 | 红果高清漫剧 2 倍速不再在 2 倍与 1 倍之间来回跳 |
+| 上游 `main` | [`2c6502c4`](https://github.com/margbug01/MyDouyin/commit/2c6502c4816385627a19e0f2b6601c52f34377b3) |
+| 上游 `main` 提交时间（UTC） | 2027-01-01T17:54:16Z |
+| 上游 `main` 最新提交 | chore(release): sign the release index for v0.3.48 and mobile-v0.4.27 |
 | 当前插件版本 | `0.1.8` |
 | 插件目录 | `internal/plugin/builtin/emby/` |
 
