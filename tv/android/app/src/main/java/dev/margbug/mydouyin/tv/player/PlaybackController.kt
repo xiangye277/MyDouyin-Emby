@@ -307,6 +307,17 @@ class PlaybackController(
     private var behindLiveWindowRecoveries = 0
     private var lastBehindLiveWindowAtMs = Long.MIN_VALUE
 
+    /** Told at every change of [controllablePlaying] or of what plays. */
+    var onTransportChanged: () -> Unit = {}
+
+    /** Whether the player plays or is about to; null when a headset has nothing here to play or pause. */
+    val controllablePlaying: Boolean?
+        get() {
+            val p = player
+            if (p == null || session == null || heldInBackground) return null
+            return error == null && p.playbackState != Player.STATE_ENDED && p.playWhenReady
+        }
+
     private val serviceBridge = object : AudioPlaybackService.ControlBridge {
         override fun togglePlayPause() = this@PlaybackController.togglePlayPause()
         override fun stopFromNotification() = this@PlaybackController.stopFromNotification()
@@ -708,6 +719,7 @@ class PlaybackController(
         vodRetryAtMs = null
         vodStreamRecoveryKey = null
         vodStreamRecoveries.clear()
+        onTransportChanged()
     }
 
     internal fun resetLiveRecovery() {
@@ -1117,6 +1129,7 @@ class PlaybackController(
         firstFrameJob = null
         closeLive()
         closeCoreSession()
+        onTransportChanged()
     }
 
     /**
@@ -1149,6 +1162,7 @@ class PlaybackController(
             diagnostics.record("background_hold_expired")
             releaseForBackground()
         }
+        onTransportChanged()
     }
 
     /** Ends the hold now, as the system runs short of memory: the title opens again on [resume]. */
@@ -1333,6 +1347,7 @@ class PlaybackController(
             }
         }
         stopAudioService()
+        onTransportChanged()
     }
 
     internal fun shouldRunAudioService(): Boolean {
@@ -1346,6 +1361,7 @@ class PlaybackController(
     }
 
     private fun syncAudioService() {
+        onTransportChanged()
         val s = session
         if (s == null || !shouldRunAudioService()) {
             stopAudioService()
@@ -1626,7 +1642,14 @@ class PlaybackController(
         p.prepare()
     }
 
-    private fun mediaSource(s: PlaySession): MediaSource = buildMediaSource(checkNotNull(client()) { "core stopped" }, s)
+    private fun mediaSource(s: PlaySession): MediaSource = buildMediaSource(checkNotNull(client()) { "core stopped" }, s, traffic)
+
+    /** What the player has downloaded, for 直播信息. */
+    internal val traffic = TrafficCounter()
+
+    /** What 直播信息 shows of the stream playing, null without a player. */
+    internal fun liveStreamState(): LiveStreamState? =
+        player?.let { liveStreamState(it, diagnostics.videoDecoder.takeIf { name -> name != "—" }.orEmpty()) }
 
     private fun loadOverlays(s: PlaySession) {
         danmaku.clear()
@@ -1999,11 +2022,18 @@ class PlaybackController(
     }
 }
 
+/**
+ * Target durations a live playlist may go without a new segment. The core cuts a room into fragments of 0.4 s, so its
+ * target is 1 s, and Media3's own 3.5 made an error of any pause of the network that outlasted the buffer (#1959).
+ * Past [LiveStallTracker]'s 12 s, which then decides.
+ */
+private const val LIVE_PLAYLIST_PATIENCE = 15.0
+
 /** The Media3 source for [s]: the main player and the live grid's extra rooms open streams alike. */
 @OptIn(UnstableApi::class)
-internal fun buildMediaSource(core: CoreClient, s: PlaySession): MediaSource {
+internal fun buildMediaSource(core: CoreClient, s: PlaySession, traffic: TrafficCounter? = null): MediaSource {
     // Streams come from the core's loopback media server: its client skips the system proxy.
-    val http = OkHttpDataSource.Factory(core.http).setDefaultRequestProperties(s.headers)
+    val http = OkHttpDataSource.Factory(core.http).setDefaultRequestProperties(s.headers).setTransferListener(traffic)
     val item = MediaItem.Builder().setUri(s.streamUrl).apply {
         when (s.streamKind) {
             StreamType.HLS -> setMimeType(MimeTypes.APPLICATION_M3U8)
@@ -2014,7 +2044,9 @@ internal fun buildMediaSource(core: CoreClient, s: PlaySession): MediaSource {
         if (s.isLive && !s.liveDvr) setLiveConfiguration(MediaItem.LiveConfiguration.Builder().setTargetOffsetMs(4_000).build())
     }.build()
     val video = when (s.streamKind) {
-        StreamType.HLS -> HlsMediaSource.Factory(http).setAllowChunklessPreparation(true).createMediaSource(item)
+        StreamType.HLS -> HlsMediaSource.Factory(http).setAllowChunklessPreparation(true)
+            .apply { if (s.isLive) setPlaylistTrackerFactory(patientPlaylistTracker(LIVE_PLAYLIST_PATIENCE)) }
+            .createMediaSource(item)
         StreamType.DASH -> DashMediaSource.Factory(http).createMediaSource(item)
         StreamType.PROGRESSIVE -> SubtitlesWaitOutLoadErrors(ProgressiveMediaSource.Factory(http).createMediaSource(item))
     }

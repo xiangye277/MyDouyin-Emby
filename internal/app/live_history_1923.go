@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -40,9 +41,10 @@ type liveWatched struct {
 func (a *app) liveHistory(p livepkg.Platform) []liveWatched {
 	var out []liveWatched
 	seen := map[string]int{}
+	off := a.livePlatformsOff()
 	for _, it := range a.hub.RecentOf(hub.Live) {
 		room, ok := liveDecodeHubID(it.ID)
-		if !ok || p != "" && room.Platform != p {
+		if !ok || p != "" && room.Platform != p || slices.Contains(off, room.Platform) {
 			continue
 		}
 		key := livepkg.ChannelDedupKey(livepkg.Channel{Platform: room.Platform, RoomID: room.RoomID})

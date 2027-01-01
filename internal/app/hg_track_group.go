@@ -1003,14 +1003,32 @@ func hgTrackResume(g hgSeasonGroup[hgTrackEntry]) hgTrackEntry {
 	return g.Primary.Item
 }
 
-// hgTrackOpen does what a status button offers: 继续观看 plays the season
-// under way, the others open the drama's page.
-func (a *app) hgTrackOpen(st hgTrackStatus, g hgSeasonGroup[hgTrackEntry]) {
+// hgTrackStatusButton is the status button of g's card, which button draws:
+// 继续观看 plays the season under way, 已看完 keeps when it was pressed (#1985),
+// for the season the card speaks for. Kept already, and for the other status,
+// it opens the drama's page.
+func (a *app) hgTrackStatusButton(st hgTrackStatus, g hgSeasonGroup[hgTrackEntry], button func(label string) ui.Element) {
+	e := g.Primary.Item
+	if st == hgTrackDone {
+		b := button(hgDoneLabel(e.WatchEntry))
+		a.hgDoneMenu(b, e.WatchEntry)
+		if b.Clicked() {
+			if e.Completed().IsZero() {
+				a.hgSetCompleted(e.WatchEntry, a.clockNow())
+			} else {
+				a.hgOpenDetail(e.series())
+			}
+		}
+		return
+	}
+	if !button(st.label()).Clicked() {
+		return
+	}
 	if st == hgTrackWatching {
 		a.hgOpenPlayer(hgTrackResume(g).series(), nil, 0)
 		return
 	}
-	a.hgOpenDetail(g.Primary.Item.series())
+	a.hgOpenDetail(e.series())
 }
 
 func hgTrackProgressText(tab int, e hgTrackEntry) string {
@@ -1099,6 +1117,11 @@ func hgCompactActionBtn(c *ui.Context, key, label string, primary bool) bool {
 }
 
 func hgCompactActionBtnLabeled(c *ui.Context, key, label, seasonBadge string, primary bool) bool {
+	return hgCompactAction(c, key, label, seasonBadge, primary).Clicked()
+}
+
+// hgCompactAction shows label, or lines in its place, one under the other.
+func hgCompactAction(c *ui.Context, key, label, seasonBadge string, primary bool, lines ...string) ui.Element {
 	b := ui.ButtonBase(c.Key(key)).Row().Height(26).PaddingX(9).Radius(7).
 		AlignItems(ui.Center).Justify(ui.Center).FocusRing(false)
 	if seasonBadge != "" {
@@ -1116,10 +1139,19 @@ func hgCompactActionBtnLabeled(c *ui.Context, key, label, seasonBadge string, pr
 	case b.Hovered():
 		bg, tc = pal.tabHoverBg, pal.strong
 	}
+	size := float32(11.5)
+	if len(lines) == 0 {
+		lines = []string{label}
+	} else {
+		size = 10.5
+		b.Column().Height(36).PaddingX(7)
+	}
 	b.Background(bg).Border(1, bd).Children(func() {
-		ui.Text(c, tl(label)).FontSize(11.5).FontWeight(boldWeight(onOff(primary, 600, 500))).TextColor(tc).SingleLine()
+		for _, line := range lines {
+			ui.Text(c, tl(line)).FontSize(size).FontWeight(boldWeight(onOff(primary, 600, 500))).TextColor(tc).SingleLine()
+		}
 	})
-	return b.Clicked()
+	return b
 }
 
 func hgExpandSeasonBtn(c *ui.Context, key string, count int, expanded bool) bool {
@@ -1208,9 +1240,9 @@ func (a *app) hgTrackGroupListCard(c *ui.Context, h *hgApp, tab int, g hgSeasonG
 					a.hgOpenDetail(ps)
 				}
 				ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-					if st := hgTrackGroupStatus(g); ui.Button(c.Key("track-grp-watch:"+ps.ID), tl(st.label())).Clicked() {
-						a.hgTrackOpen(st, g)
-					}
+					a.hgTrackStatusButton(hgTrackGroupStatus(g), g, func(label string) ui.Element {
+						return ui.Button(c.Key("track-grp-watch:"+ps.ID), tl(label))
+					})
 					if hgExpandSeasonBtn(c, fmt.Sprintf("track-grp-exp:%d:%s", tab, g.Key), len(g.Members), expanded) {
 						h.toggleTrackGroupExpanded(tab, g.Key)
 					}
@@ -1279,9 +1311,9 @@ func (a *app) hgTrackSeasonSubRow(c *ui.Context, h *hgApp, tab int, m hgSeasonMe
 			a.hgOpenDetail(s)
 		}
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			if st := hgSeasonStatus(e); hgCompactActionBtnLabeled(c, "track-watch:"+s.ID, st.label(), seasonBadge, true) {
-				a.hgTrackOpen(st, hgSingleGroup(m))
-			}
+			a.hgTrackStatusButton(hgSeasonStatus(e), hgSingleGroup(m), func(label string) ui.Element {
+				return hgCompactAction(c, "track-watch:"+s.ID, label, seasonBadge, true)
+			})
 			switch tab {
 			case 0:
 				if !e.followed() {
@@ -1597,9 +1629,9 @@ func (a *app) hgTrackWaterfallCard(c *ui.Context, h *hgApp, tab int, g hgSeasonG
 				if !multi {
 					watchKey = "track-watch:" + ps.ID
 				}
-				if st := hgTrackGroupStatus(g); hgCompactActionBtn(c, watchKey, st.label(), true) {
-					a.hgTrackOpen(st, g)
-				}
+				a.hgTrackStatusButton(hgTrackGroupStatus(g), g, func(label string) ui.Element {
+					return hgCompactAction(c, watchKey, label, "", true, hgDoneLines(label, primary.WatchEntry)...)
+				})
 				if multi {
 					if hgExpandSeasonBtn(c, fmt.Sprintf("wf-exp:%d:%s", tab, g.Key), len(g.Members), expanded) {
 						h.toggleTrackGroupExpanded(tab, g.Key)
@@ -1688,9 +1720,9 @@ func (a *app) hgTrackWaterfallSeasonItem(c *ui.Context, h *hgApp, tab int, m hgS
 			a.hgOnlineLabel(c, h, e.SeriesID, 10.5)
 		})
 		ui.Row(c).FillWidth().Wrap().Gap(6).AlignItems(ui.Center).Children(func() {
-			if st := hgSeasonStatus(e); hgCompactActionBtnLabeled(c, "track-watch:"+s.ID, st.label(), seasonBadge, true) {
-				a.hgTrackOpen(st, hgSingleGroup(m))
-			}
+			a.hgTrackStatusButton(hgSeasonStatus(e), hgSingleGroup(m), func(label string) ui.Element {
+				return hgCompactAction(c, "track-watch:"+s.ID, label, seasonBadge, true, hgDoneLines(label, e.WatchEntry)...)
+			})
 			switch tab {
 			case 0:
 				if !e.followed() {
